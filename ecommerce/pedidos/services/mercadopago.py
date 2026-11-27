@@ -138,7 +138,7 @@ def crear_preferencia(pedido, request=None, costo_envio=0, envio_nombre=None):
     if costo_envio and float(costo_envio) > 0:
         pref_data["items"].append({
             "id": "ENVIO",
-            "title": f"Costo de Envío ({envio_nombre or 'Envíopack'})",
+            "title": f"Costo de Envío ({envio_nombre or 'Correo Argentino'})",
             "quantity": 1,
             "unit_price": float(costo_envio),
             "currency_id": getattr(settings, "MONEDA", "ARS"),
@@ -158,20 +158,131 @@ def crear_preferencia(pedido, request=None, costo_envio=0, envio_nombre=None):
     return None
 
 
-def procesar_webhook(datos):
+def consultar_pago_mp(payment_id):
     """
-    Procesa una notificación de webhook de Mercado Pago (`datos` = JSON recibido).
+    Consulta un pago directamente en la API oficial de Mercado Pago usando el Access Token.
+    Retorna el diccionario `response` oficial de Mercado Pago, o None si falla o no hay token.
     """
-    access_token = getattr(settings, "MERCADOPAGO_ACCESS_TOKEN", "")
-    if not access_token:
+    access_token = obtener_access_token()
+    if not access_token or not payment_id:
         return None
     try:
         sdk = mercadopago.SDK(access_token)
-        payment_id = datos.get("data", {}).get("id") or datos.get("id")
-        if not payment_id:
-            return None
-        payment_info = sdk.payment().get(payment_id)
-        return payment_info.get("response", {})
-    except Exception as e:
-        logger.error(f"Error procesando webhook de Mercado Pago: {e}")
+        payment_info = sdk.payment().get(str(payment_id).strip())
+        if isinstance(payment_info, dict) and payment_info.get("status") in (200, 201):
+            return payment_info.get("response", {})
+        # Si el SDK devuelve response directamente sin status 200 (ej. en mocks)
+        resp = payment_info.get("response") if isinstance(payment_info, dict) else None
+        if isinstance(resp, dict) and resp.get("status"):
+            return resp
         return None
+    except Exception as e:
+        logger.error("Error consultando pago %s en Mercado Pago: %s", payment_id, e)
+        return None
+
+
+def verificar_pago_antifraude(payment_id, pedido=None):
+    """
+    Validación Antifraude de Mercado Pago:
+    1. Toma el `payment_id` recibido y consulta la API oficial de Mercado Pago (con el Access Token).
+    2. Verifica que el estado oficial (`status`) sea estrictamente `'approved'`.
+    3. Resuelve el `Pedido` asociado (si no se pasó por parámetro, usando `external_reference`)
+       y valida que el monto pagado (`transaction_amount`) coincida exactamente con `pedido.total`
+       en la base de datos.
+
+    Retorna una tupla `(es_valido: bool, datos_pago: dict | None, pedido_resuelto: Pedido | None, motivo: str)`.
+    """
+    from decimal import Decimal
+    from pedidos.models import Pedido
+
+    if not payment_id:
+        return False, None, pedido, "ID de pago vacío."
+
+    datos_pago = consultar_pago_mp(payment_id)
+    if not datos_pago or not isinstance(datos_pago, dict):
+        return False, None, pedido, "No se pudo obtener el pago desde la API oficial de Mercado Pago."
+
+    estado_oficial = str(datos_pago.get("status") or "").strip().lower()
+    if estado_oficial != "approved":
+        return (
+            False,
+            datos_pago,
+            pedido,
+            f"El estado oficial en Mercado Pago no es 'approved' (recibido: '{estado_oficial}').",
+        )
+
+    # Resolver el pedido si no fue provisto
+    if pedido is None:
+        ext_ref = str(datos_pago.get("external_reference") or "").strip()
+        if ext_ref:
+            if ext_ref.isdigit():
+                pedido = Pedido.objects.filter(id=int(ext_ref)).first()
+            if not pedido:
+                try:
+                    pedido = Pedido.objects.filter(codigo=ext_ref).first()
+                except Exception:
+                    pass
+
+    if pedido is None:
+        return False, datos_pago, None, "No se encontró el Pedido asociado al pago."
+
+    monto_raw = datos_pago.get("transaction_amount")
+    if monto_raw is None:
+        return False, datos_pago, pedido, "La respuesta de Mercado Pago no incluye 'transaction_amount'."
+
+    try:
+        monto_pagado = Decimal(str(monto_raw)).quantize(Decimal("0.01"))
+        total_pedido = Decimal(str(pedido.total)).quantize(Decimal("0.01"))
+    except Exception:
+        return False, datos_pago, pedido, "Error al convertir los montos para validación."
+
+    if monto_pagado != total_pedido:
+        logger.warning(
+            "[ANTIFRAUDE MP] Discrepancia de monto en Pedido #%s (Pago %s): pagado=%s vs total_bd=%s",
+            pedido.id,
+            payment_id,
+            monto_pagado,
+            total_pedido,
+        )
+        return (
+            False,
+            datos_pago,
+            pedido,
+            f"El monto pagado ({monto_pagado}) no coincide con el total del pedido ({total_pedido}).",
+        )
+
+    return True, datos_pago, pedido, "OK"
+
+
+def procesar_webhook(datos, pedido=None):
+    """
+    Procesa una notificación de webhook de Mercado Pago (`datos` = JSON recibido).
+    No confía únicamente en el JSON entrante: extrae el ID de pago, consulta la API
+    oficial de Mercado Pago para verificar que `status == 'approved'` y valida que
+    `transaction_amount` coincida exactamente con el total del pedido en la base de datos.
+    """
+    if not isinstance(datos, dict):
+        return None
+
+    payment_id = (
+        (datos.get("data") or {}).get("id")
+        if isinstance(datos.get("data"), dict)
+        else None
+    ) or datos.get("id")
+
+    if not payment_id:
+        return None
+
+    es_valido, datos_pago, pedido_obj, motivo = verificar_pago_antifraude(
+        payment_id=payment_id,
+        pedido=pedido,
+    )
+    if not es_valido:
+        logger.warning(
+            "[ANTIFRAUDE MP] Webhook rechazado para payment_id=%s: %s",
+            payment_id,
+            motivo,
+        )
+        return None
+
+    return datos_pago

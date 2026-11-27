@@ -97,3 +97,769 @@ class PedidoTests(TestCase):
             self.assertNotIn("auto_return", called_pref_data)
 
 
+class WhatsAppNotificationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cat = Categoria.objects.get(slug="fotografia")
+        cls.producto = Producto.objects.create(
+            nombre="Cuadro 20x30",
+            categoria=cat,
+            precio=Decimal("15000"),
+            stock=5,
+            requiere_fotos=True,
+        )
+
+    def setUp(self):
+        self.pedido = Pedido.objects.create(
+            nombre="Lucía",
+            apellido="Gómez",
+            email="lucia@ejemplo.com",
+            telefono="5492615551234",
+            calle="San Martín",
+            numero="450",
+            localidad="Mendoza",
+            codigo_postal="5500",
+            envio_nombre="Andreani",
+            envio_modalidad="A Domicilio",
+            costo_envio=Decimal("2500"),
+            requiere_fotos=True,
+            subtotal=Decimal("30000"),
+            total=Decimal("32500"),
+            estado=Pedido.Estado.PAGADO,
+        )
+        self.item = ItemPedido.objects.create(
+            pedido=self.pedido,
+            producto=self.producto,
+            nombre_producto="Cuadro 20x30",
+            precio_unitario=Decimal("15000"),
+            cantidad=2,
+        )
+
+    def test_formatear_alerta_venta_contiene_campos_requeridos(self):
+        from pedidos.services.whatsapp import formatear_alerta_venta
+
+        mensaje = formatear_alerta_venta(self.pedido, payment_id="MP-998877")
+
+        # 1. ID del pedido
+        self.assertIn(f"#{self.pedido.id}", mensaje)
+        self.assertIn(str(self.pedido.codigo)[:8].upper(), mensaje)
+
+        # 2. Nombre y teléfono del cliente
+        self.assertIn("Lucía Gómez", mensaje)
+        self.assertIn("5492615551234", mensaje)
+        self.assertIn("lucia@ejemplo.com", mensaje)
+
+        # 3. Detalle de productos
+        self.assertIn("2x Cuadro 20x30", mensaje)
+
+        # 4. Total pagado y subtotal
+        self.assertIn("$32.500,00", mensaje)
+
+        # 5. Método de pago y comprobante
+        self.assertIn("MP-998877", mensaje)
+        self.assertIn("APROBADO", mensaje)
+
+        # 6. Alerta de fotos requeridas
+        self.assertIn("FOTOS REQUERIDAS", mensaje)
+
+    def test_enviar_alerta_venta_idempotencia_y_marcado_en_bd(self):
+        from unittest.mock import patch, MagicMock
+        from pedidos.services.whatsapp import enviar_alerta_venta_whatsapp
+
+        self.assertFalse(self.pedido.alerta_whatsapp_enviada)
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.text = '{"messages": [{"id": "wamid.HBgL..."}]}'
+
+        with patch("requests.post", return_value=mock_resp):
+            # Primer envío sincrónico (async_call=False)
+            resultado1 = enviar_alerta_venta_whatsapp(self.pedido, payment_id="1234", async_call=False)
+            self.assertTrue(resultado1)
+
+            self.pedido.refresh_from_db()
+            self.assertTrue(self.pedido.alerta_whatsapp_enviada)
+
+            # Segundo envío: debe omitirse por idempotencia
+            resultado2 = enviar_alerta_venta_whatsapp(self.pedido, payment_id="1234", async_call=False, force=False)
+            self.assertFalse(resultado2)
+
+            # Tercer envío forzado: debe ejecutarse
+            resultado3 = enviar_alerta_venta_whatsapp(self.pedido, payment_id="1234", async_call=False, force=True)
+            self.assertTrue(resultado3)
+
+    def test_enviar_aviso_compra_cliente_y_alerta_local_plantillas_meta(self):
+        from unittest.mock import patch, MagicMock
+        from django.test import override_settings
+        from pedidos.services.whatsapp import (
+            enviar_aviso_compra_cliente,
+            enviar_alerta_local,
+            enviar_alerta_venta_whatsapp,
+        )
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.text = '{"messages": [{"id": "wamid.HBgL..."}]}'
+
+        with override_settings(
+            WHATSAPP_API_URL="",
+            WHATSAPP_PHONE_NUMBER_ID="1456763494196072",
+            WHATSAPP_TOKEN="meta-access-token-test",
+            WHATSAPP_BUSINESS_NUMBER="+542634779824",
+        ):
+            # 1. Probar enviar_aviso_compra_cliente individualmente
+            with patch("requests.post", return_value=mock_resp) as mock_post:
+                ok_cli = enviar_aviso_compra_cliente(self.pedido)
+                self.assertTrue(ok_cli)
+                mock_post.assert_called_once()
+                args, kwargs = mock_post.call_args
+                self.assertEqual(args[0], "https://graph.facebook.com/v20.0/1456763494196072/messages")
+                self.assertEqual(kwargs["headers"]["Authorization"], "Bearer meta-access-token-test")
+                payload_cli = kwargs["json"]
+                self.assertEqual(payload_cli["to"], "5492615551234")
+                self.assertEqual(payload_cli["type"], "template")
+                self.assertEqual(payload_cli["template"]["name"], "aviso_compra_cliente")
+                params_cli = payload_cli["template"]["components"][0]["parameters"]
+                self.assertEqual(len(params_cli), 3)
+                self.assertEqual(params_cli[0], {"type": "text", "text": "Lucía Gómez"})
+                self.assertEqual(params_cli[1], {"type": "text", "text": str(self.pedido.id)})
+                self.assertEqual(params_cli[2], {"type": "text", "text": "$32.500,00"})
+
+            # 2. Probar enviar_alerta_local individualmente
+            with patch("requests.post", return_value=mock_resp) as mock_post:
+                ok_loc = enviar_alerta_local(self.pedido)
+                self.assertTrue(ok_loc)
+                mock_post.assert_called_once()
+                args, kwargs = mock_post.call_args
+                payload_loc = kwargs["json"]
+                self.assertEqual(payload_loc["to"], "542634779824")
+                self.assertEqual(payload_loc["type"], "template")
+                self.assertEqual(payload_loc["template"]["name"], "alerta_nuevo_pedido")
+                params_loc = payload_loc["template"]["components"][0]["parameters"]
+                self.assertEqual(len(params_loc), 5)
+                self.assertEqual(params_loc[0], {"type": "text", "text": str(self.pedido.id)})
+                self.assertEqual(params_loc[1], {"type": "text", "text": "Lucía Gómez"})
+                self.assertEqual(params_loc[2], {"type": "text", "text": "$32.500,00"})
+                self.assertEqual(params_loc[3], {"type": "text", "text": "2x Cuadro 20x30"})
+                self.assertEqual(params_loc[4], {"type": "text", "text": "Pendiente"})
+
+            # 3. Probar doble envío secuencial desde el punto de entrada principal
+            with patch("requests.post", return_value=mock_resp) as mock_post:
+                ok_doble = enviar_alerta_venta_whatsapp(self.pedido, payment_id="PAY-111", async_call=False)
+                self.assertTrue(ok_doble)
+                self.assertEqual(mock_post.call_count, 2)
+                primera_llamada = mock_post.call_args_list[0][1]["json"]
+                segunda_llamada = mock_post.call_args_list[1][1]["json"]
+                self.assertEqual(primera_llamada["template"]["name"], "aviso_compra_cliente")
+                self.assertEqual(segunda_llamada["template"]["name"], "alerta_nuevo_pedido")
+
+    def test_enviar_alerta_venta_no_bloqueante_inicia_hilo(self):
+        import threading
+        from unittest.mock import patch, MagicMock
+        from pedidos.services.whatsapp import enviar_alerta_venta_whatsapp
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.text = '{"messages": [{"id": "wamid.HBgL..."}]}'
+
+        with patch("requests.post", return_value=mock_resp):
+            hilo = enviar_alerta_venta_whatsapp(self.pedido, payment_id="PAY-ASYNC", async_call=True)
+            self.assertIsInstance(hilo, threading.Thread)
+            self.assertTrue(hilo.daemon)
+            hilo.join(timeout=2.0)
+
+
+class CorreoArgentinoServiceTests(TestCase):
+    def setUp(self):
+        self.pedido = Pedido.objects.create(
+            nombre="Martín",
+            apellido="Pérez",
+            email="martin@test.com",
+            telefono="2614445566",
+            calle="Las Heras",
+            numero="123",
+            localidad="Mendoza",
+            codigo_postal="5500",
+            metodo_envio=Pedido.MetodoEnvio.CORREO_ARGENTINO,
+        )
+
+    def test_campos_modelo_pedido_correo_argentino(self):
+        self.assertEqual(self.pedido.metodo_envio, "correo_argentino")
+        self.assertIsNone(self.pedido.codigo_seguimiento)
+        self.assertIsNone(self.pedido.etiqueta_envio)
+
+    def test_cotizar_envio_mock_sin_credenciales(self):
+        from pedidos.services.correo_argentino import cotizar_envio
+
+        res = cotizar_envio(cp_destino="5500", peso=1.5, volumen=1200)
+        self.assertTrue(res["exito"])
+        self.assertEqual(res["costo"], Decimal("5000.00"))
+        self.assertEqual(res["cp_destino"], "5500")
+
+    def test_generar_etiqueta_mock_sin_credenciales(self):
+        from pedidos.services.correo_argentino import generar_etiqueta
+
+        res = generar_etiqueta(self.pedido)
+        self.assertTrue(res["exito"])
+        self.assertIn("https://", res["etiqueta_url"])
+        self.assertTrue(res["codigo_seguimiento"].startswith("CA"))
+        self.pedido.refresh_from_db()
+        self.assertEqual(self.pedido.codigo_seguimiento, res["codigo_seguimiento"])
+        self.assertEqual(self.pedido.etiqueta_envio, res["etiqueta_url"])
+
+    def test_consultar_tracking_mock_sin_credenciales(self):
+        from pedidos.services.correo_argentino import consultar_tracking
+
+        res = consultar_tracking("CA000000001AR")
+        self.assertTrue(res["exito"])
+        self.assertEqual(res["estado"], "En tránsito")
+        self.assertEqual(res["codigo"], "CA000000001AR")
+
+
+class SeguridadYAntifraudeTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cat = Categoria.objects.get(slug="fotografia")
+        cls.prod = Producto.objects.create(
+            nombre="Trípode Profesional",
+            categoria=cat,
+            precio=Decimal("40000.00"),
+            stock=5,
+            activo=True,
+        )
+
+    def test_admin_ofuscado_en_panel_y_admin_antiguo_404(self):
+        # La ruta /admin/ ya no debe existir (devuelve 404)
+        resp_old = self.client.get("/admin/")
+        self.assertEqual(resp_old.status_code, 404)
+
+        # La nueva ruta /panel/ responde (302 al login del panel)
+        resp_new = self.client.get("/panel/")
+        self.assertIn(resp_new.status_code, (200, 302))
+
+    def test_cabeceras_seguridad_en_settings(self):
+        from config import settings as raw_settings
+
+        self.assertTrue(raw_settings.SECURE_BROWSER_XSS_FILTER)
+        self.assertTrue(raw_settings.SECURE_CONTENT_TYPE_NOSNIFF)
+        self.assertEqual(raw_settings.CSRF_COOKIE_SECURE, not raw_settings.DEBUG)
+        self.assertEqual(raw_settings.SESSION_COOKIE_SECURE, not raw_settings.DEBUG)
+
+    def test_webhook_antifraude_aprueba_pago_valido_y_rechaza_monto_o_estado_falso(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+
+        pedido = Pedido.objects.create(
+            nombre="Federico",
+            apellido="Alonso",
+            email="fede@test.com",
+            telefono="2615551111",
+            subtotal=Decimal("40000.00"),
+            total=Decimal("45000.00"),
+            costo_envio=Decimal("5000.00"),
+            estado=Pedido.Estado.PENDIENTE,
+        )
+        ItemPedido.objects.create(
+            pedido=pedido,
+            producto=self.prod,
+            nombre_producto=self.prod.nombre,
+            precio_unitario=self.prod.precio,
+            cantidad=1,
+        )
+
+        # Caso 1: Intento de fraude con monto menor al total del pedido ($100 en lugar de $45000)
+        with patch("pedidos.services.mercadopago.consultar_pago_mp") as mock_api:
+            mock_api.return_value = {
+                "id": "pay-fraude-1",
+                "status": "approved",
+                "transaction_amount": 100.00,
+                "external_reference": str(pedido.id),
+            }
+            resp_fraude = self.client.post(
+                reverse("webhook_mercadopago"),
+                data='{"data": {"id": "pay-fraude-1"}, "status": "approved"}',
+                content_type="application/json",
+            )
+            self.assertEqual(resp_fraude.status_code, 400)
+            pedido.refresh_from_db()
+            self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
+
+        # Caso 2: Intento de fraude enviando JSON con status 'approved' pero en la API de MP está 'pending'
+        with patch("pedidos.services.mercadopago.consultar_pago_mp") as mock_api:
+            mock_api.return_value = {
+                "id": "pay-fraude-2",
+                "status": "pending",
+                "transaction_amount": 45000.00,
+                "external_reference": str(pedido.id),
+            }
+            resp_pending = self.client.post(
+                reverse("webhook_mercadopago"),
+                data='{"data": {"id": "pay-fraude-2"}, "status": "approved"}',
+                content_type="application/json",
+            )
+            self.assertEqual(resp_pending.status_code, 400)
+            pedido.refresh_from_db()
+            self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
+
+        # Caso 3: Pago legítimo verificado en la API de MP ('approved' y monto exacto = 45000.00)
+        with patch("pedidos.services.mercadopago.consultar_pago_mp") as mock_api:
+            mock_api.return_value = {
+                "id": "pay-real-999",
+                "status": "approved",
+                "status_detail": "accredited",
+                "transaction_amount": 45000.00,
+                "payment_type_id": "credit_card",
+                "external_reference": str(pedido.id),
+            }
+            resp_ok = self.client.post(
+                reverse("webhook_mercadopago"),
+                data='{"data": {"id": "pay-real-999"}}',
+                content_type="application/json",
+            )
+            self.assertEqual(resp_ok.status_code, 200)
+            pedido.refresh_from_db()
+            self.assertEqual(pedido.estado, Pedido.Estado.PAGADO)
+
+
+class MiCorreoIntegrationTests(TestCase):
+    """Suite unitaria completa para MiCorreoService y acción Jazzmin con respuestas mockeadas."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from django.contrib.auth.models import User
+
+        cls.admin_user = User.objects.create_superuser(
+            "admin_micorreo", "admin@vitale.com", "AdminPass123!"
+        )
+        cls.cat = Categoria.objects.get(slug="fotografia")
+        cls.producto = Producto.objects.create(
+            nombre="Fotolibro Premium 20x30",
+            categoria=cls.cat,
+            precio=Decimal("18000.00"),
+            stock=15,
+            peso_gramos=600,
+            alto_cm=10,
+            ancho_cm=22,
+            largo_cm=32,
+            activo=True,
+        )
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def _mock_response(self, status_code=200, json_data=None, text=""):
+        from unittest.mock import MagicMock
+
+        resp = MagicMock()
+        resp.status_code = status_code
+        resp.json.return_value = json_data if json_data is not None else {}
+        resp.text = text or (str(json_data) if json_data is not None else "")
+        return resp
+
+    def test_configuracion_urls_test_y_prod(self):
+        from django.test import override_settings
+        from services.micorreo import MiCorreoService
+
+        with override_settings(
+            MICORREO_ENV="test",
+            MICORREO_CUSTOMER_ID="0002017156",
+            MICORREO_ORIGIN_CP="5570",
+        ):
+            srv_test = MiCorreoService()
+            self.assertEqual(srv_test.base_url, "https://apitest.correoargentino.com.ar/micorreo/v1")
+            self.assertEqual(srv_test.customer_id, "0002017156")
+            self.assertEqual(srv_test.origin_cp, "5570")
+
+        with override_settings(MICORREO_ENV="prod"):
+            srv_prod = MiCorreoService()
+            self.assertEqual(srv_prod.base_url, "https://api.correoargentino.com.ar/micorreo/v1")
+
+    def test_autenticacion_basic_auth_y_cache_jwt(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.test import override_settings
+        from django.utils import timezone
+        from services.micorreo import MiCorreoService
+
+        exp_futura = (timezone.localtime() + timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+        mock_token_resp = self._mock_response(
+            200,
+            {"token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.mock", "expires": exp_futura},
+        )
+
+        with override_settings(
+            MICORREO_ENV="test",
+            MICORREO_USER="usuario_api",
+            MICORREO_PASSWORD="password_api",
+        ):
+            srv = MiCorreoService()
+            with patch("services.micorreo.requests.post", return_value=mock_token_resp) as mock_post:
+                token_1 = srv.obtener_token()
+                token_2 = srv.obtener_token()
+
+                self.assertEqual(token_1, "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.mock")
+                self.assertEqual(token_2, token_1)
+                # Debe haber llamado a POST /token una sola vez gracias a django.core.cache
+                self.assertEqual(mock_post.call_count, 1)
+                args, kwargs = mock_post.call_args
+                self.assertEqual(args[0], "https://apitest.correoargentino.com.ar/micorreo/v1/token")
+                self.assertEqual(kwargs["auth"], ("usuario_api", "password_api"))
+
+    def test_cotizar_rates_packages_domicilio_y_sucursal(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.test import override_settings
+        from django.utils import timezone
+        from services.micorreo import MiCorreoService
+
+        exp_futura = (timezone.localtime() + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+        resp_token = self._mock_response(200, {"token": "jwt-rates-token", "expires": exp_futura})
+        resp_rates = self._mock_response(
+            200,
+            {
+                "customerId": "0002017156",
+                "validTo": "2026-11-27T20:00:00-03:00",
+                "rates": [
+                    {
+                        "deliveredType": "D",
+                        "productType": "CP",
+                        "productName": "Correo Argentino Clasico",
+                        "price": 6450.0,
+                        "deliveryTimeMin": "3",
+                        "deliveryTimeMax": "6",
+                    },
+                    {
+                        "deliveredType": "S",
+                        "productType": "CP",
+                        "productName": "Correo Argentino Clasico",
+                        "price": 4590.0,
+                        "deliveryTimeMin": "2",
+                        "deliveryTimeMax": "5",
+                    },
+                ],
+            },
+        )
+
+        with override_settings(
+            MICORREO_ENV="test",
+            MICORREO_USER="user_ca",
+            MICORREO_PASSWORD="pass_ca",
+            MICORREO_CUSTOMER_ID="0002017156",
+            MICORREO_ORIGIN_CP="5570",
+        ):
+            srv = MiCorreoService()
+            with patch("services.micorreo.requests.post", side_effect=[resp_token, resp_rates]) as mock_post:
+                items = [{"quantity": 2, "weight": 600, "height": 10, "width": 22, "length": 32}]
+                resultado = srv.cotizar(cp_destino="1425", items=items)
+
+                self.assertEqual(resultado["modo"], "test")
+                self.assertEqual(len(resultado["rates"]), 2)
+                self.assertEqual(resultado["rates"][0]["deliveredType"], "D")
+                self.assertEqual(resultado["rates"][1]["deliveredType"], "S")
+
+                # Verificar llamada a /rates/packages con deliveredType=None y Bearer JWT
+                rates_call = mock_post.call_args_list[1]
+                self.assertEqual(
+                    rates_call[0][0],
+                    "https://apitest.correoargentino.com.ar/micorreo/v1/rates/packages",
+                )
+                self.assertEqual(
+                    rates_call[1]["headers"]["Authorization"],
+                    "Bearer jwt-rates-token",
+                )
+                payload_enviado = rates_call[1]["json"]
+                self.assertEqual(payload_enviado["customerId"], "0002017156")
+                self.assertEqual(payload_enviado["postalCodeOrigin"], "5570")
+                self.assertEqual(payload_enviado["postalCodeDestination"], "1425")
+                self.assertIsNone(payload_enviado["deliveredType"])
+                self.assertEqual(payload_enviado["dimensions"], items)
+
+    def test_cotizar_validaciones_peso_y_suma_lados(self):
+        from services.micorreo import MiCorreoService, MiCorreoValidationError
+
+        srv = MiCorreoService()
+
+        # Peso 0 g (inválido, mínimo 1 g)
+        with self.assertRaises(MiCorreoValidationError):
+            srv.cotizar("5500", [{"quantity": 1, "weight": 0, "height": 15, "width": 15, "length": 15}])
+
+        # Peso > 50000 g (inválido)
+        with self.assertRaises(MiCorreoValidationError):
+            srv.cotizar("5500", [{"quantity": 2, "weight": 30000, "height": 15, "width": 15, "length": 15}])
+
+        # Suma de lados > 300 cm (120 + 100 + 90 = 310 cm)
+        with self.assertRaises(MiCorreoValidationError):
+            srv.cotizar("5500", [{"quantity": 1, "weight": 1000, "height": 120, "width": 100, "length": 90}])
+
+    def test_obtener_sucursales_filtra_activas_con_pickup_availability(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.test import override_settings
+        from django.utils import timezone
+        from services.micorreo import MiCorreoService, MiCorreoValidationError
+
+        exp_futura = (timezone.localtime() + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+        resp_token = self._mock_response(200, {"token": "jwt-agencies", "expires": exp_futura})
+        resp_agencies = self._mock_response(
+            200,
+            [
+                {
+                    "code": "M5570",
+                    "name": "San Martín Mendoza",
+                    "status": "ACTIVE",
+                    "services": {"packageReception": True, "pickupAvailability": True},
+                    "location": {"address": {"streetName": "9 de Julio", "streetNumber": "250"}},
+                },
+                {
+                    "code": "M9998",
+                    "name": "Sucursal Sin Retiro",
+                    "status": "ACTIVE",
+                    "services": {"packageReception": True, "pickupAvailability": False},
+                },
+                {
+                    "code": "M9999",
+                    "name": "Sucursal Inactiva",
+                    "status": "INACTIVE",
+                    "services": {"packageReception": True, "pickupAvailability": True},
+                },
+            ],
+        )
+
+        with override_settings(
+            MICORREO_ENV="test",
+            MICORREO_USER="user_ca",
+            MICORREO_PASSWORD="pass_ca",
+            MICORREO_CUSTOMER_ID="0002017156",
+        ):
+            srv = MiCorreoService()
+            with patch("services.micorreo.requests.post", return_value=resp_token), patch(
+                "services.micorreo.requests.get", return_value=resp_agencies
+            ) as mock_get:
+                sucursales = srv.obtener_sucursales(province_code="M")
+                self.assertEqual(len(sucursales), 1)
+                self.assertEqual(sucursales[0]["code"], "M5570")
+
+                mock_get.assert_called_once()
+                self.assertEqual(
+                    mock_get.call_args[1]["params"],
+                    {"customerId": "0002017156", "provinceCode": "M"},
+                )
+
+            # Código de provincia inválido
+            with self.assertRaises(MiCorreoValidationError):
+                srv.obtener_sucursales(province_code="INVALID")
+
+    def test_importar_envio_domicilio_y_sucursal_y_tracking(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.test import override_settings
+        from django.utils import timezone
+        from services.micorreo import MiCorreoService, MiCorreoValidationError
+
+        exp_futura = (timezone.localtime() + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+        resp_token = self._mock_response(200, {"token": "jwt-import", "expires": exp_futura})
+        resp_import = self._mock_response(
+            200,
+            {"createdAt": "2026-11-27T04:30:00-03:00", "shippingId": "SHIP-000123"},
+        )
+        resp_tracking = self._mock_response(
+            200,
+            [
+                {
+                    "id": "SHIP-000123",
+                    "productId": "CP",
+                    "trackingNumber": "00020171560000123",
+                    "events": [
+                        {"event": "PREIMPOSICION", "date": "27-11-2026 04:30", "branch": "SAN MARTIN"}
+                    ],
+                }
+            ],
+        )
+
+        pedido_dom = Pedido.objects.create(
+            nombre="Laura",
+            apellido="Sosa",
+            email="laura@test.com",
+            telefono="2615554433",
+            calle="Belgrano",
+            numero="850",
+            piso_depto="Piso 3 B",
+            localidad="Ciudad de Mendoza",
+            provincia_codigo="M",
+            codigo_postal="5500",
+            metodo_envio=Pedido.MetodoEnvio.CORREO_ARGENTINO,
+            tipo_entrega=Pedido.TipoEntrega.DOMICILIO,
+            costo_envio=Decimal("6450.00"),
+            subtotal=Decimal("36000.00"),
+            total=Decimal("42450.00"),
+            estado=Pedido.Estado.PAGADO,
+        )
+        ItemPedido.objects.create(
+            pedido=pedido_dom,
+            producto=self.producto,
+            nombre_producto=self.producto.nombre,
+            precio_unitario=self.producto.precio,
+            cantidad=2,
+        )
+
+        pedido_suc = Pedido.objects.create(
+            nombre="Diego",
+            apellido="Luna",
+            email="diego@test.com",
+            telefono="2634112233",
+            codigo_postal="5570",
+            provincia_codigo="M",
+            metodo_envio=Pedido.MetodoEnvio.CORREO_ARGENTINO,
+            tipo_entrega=Pedido.TipoEntrega.SUCURSAL,
+            sucursal_codigo="M5570",
+            costo_envio=Decimal("4590.00"),
+            subtotal=Decimal("18000.00"),
+            total=Decimal("22590.00"),
+            estado=Pedido.Estado.PAGADO,
+        )
+        ItemPedido.objects.create(
+            pedido=pedido_suc,
+            producto=self.producto,
+            nombre_producto=self.producto.nombre,
+            precio_unitario=self.producto.precio,
+            cantidad=1,
+        )
+
+        with override_settings(
+            MICORREO_ENV="test",
+            MICORREO_USER="user_ca",
+            MICORREO_PASSWORD="pass_ca",
+            MICORREO_CUSTOMER_ID="0002017156",
+        ):
+            srv = MiCorreoService()
+            with patch(
+                "services.micorreo.requests.post",
+                side_effect=[resp_token, resp_import, resp_import],
+            ) as mock_post, patch(
+                "services.micorreo.requests.get",
+                return_value=resp_tracking,
+            ) as mock_get:
+                # 1. Importación a Domicilio ('D')
+                res_dom = srv.importar_envio(pedido_dom)
+                self.assertEqual(res_dom["shippingId"], "SHIP-000123")
+                payload_dom = mock_post.call_args_list[1][1]["json"]
+                self.assertEqual(payload_dom["customerId"], "0002017156")
+                self.assertEqual(payload_dom["extOrderId"], str(pedido_dom.id))
+                self.assertEqual(payload_dom["shipping"]["productType"], "CP")
+                self.assertEqual(payload_dom["shipping"]["deliveryType"], "D")
+                self.assertIsNone(payload_dom["shipping"]["agency"])
+                self.assertEqual(payload_dom["shipping"]["declaredValue"], 36000.0)
+                self.assertIsInstance(payload_dom["shipping"]["weight"], int)
+                self.assertEqual(payload_dom["shipping"]["weight"], 1200)  # 2 * 600g
+                self.assertEqual(payload_dom["shipping"]["height"], 20)    # 2 * 10cm
+                self.assertEqual(payload_dom["shipping"]["width"], 22)
+                self.assertEqual(payload_dom["shipping"]["length"], 32)
+                self.assertEqual(payload_dom["shipping"]["address"]["provinceCode"], "M")
+
+                # 2. Importación a Sucursal ('S') - usa JWT en caché sin nuevo POST /token
+                res_suc = srv.importar_envio(pedido_suc)
+                self.assertEqual(res_suc["shippingId"], "SHIP-000123")
+                payload_suc = mock_post.call_args_list[2][1]["json"]
+                self.assertEqual(payload_suc["shipping"]["deliveryType"], "S")
+                self.assertEqual(payload_suc["shipping"]["agency"], "M5570")
+                self.assertEqual(payload_suc["shipping"]["weight"], 600)
+
+                # 3. Seguimiento GET /shipping/tracking
+                eventos = srv.consultar_tracking("SHIP-000123")
+                self.assertEqual(len(eventos), 1)
+                self.assertEqual(eventos[0]["trackingNumber"], "00020171560000123")
+                mock_get.assert_called_once()
+                self.assertEqual(mock_get.call_args[1]["json"], {"shippingId": "SHIP-000123"})
+
+            # Validar error si tipo_entrega == 'S' no tiene sucursal_codigo
+            pedido_suc.sucursal_codigo = None
+            with self.assertRaises(MiCorreoValidationError):
+                srv.importar_envio(pedido_suc)
+
+    def test_accion_admin_jazzmin_importar_envio_micorreo(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.test import override_settings
+        from django.urls import reverse
+        from django.utils import timezone
+
+        exp_futura = (timezone.localtime() + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+        resp_token = self._mock_response(200, {"token": "jwt-admin", "expires": exp_futura})
+        resp_import = self._mock_response(
+            200,
+            {"createdAt": "2026-11-27T04:35:00-03:00", "shippingId": "SHIP-ADMIN-777"},
+        )
+
+        pedido_pago = Pedido.objects.create(
+            nombre="Valentina",
+            apellido="Díaz",
+            email="valen@test.com",
+            telefono="2617776655",
+            calle="San Martín",
+            numero="120",
+            localidad="San Martín",
+            provincia_codigo="M",
+            codigo_postal="5570",
+            metodo_envio=Pedido.MetodoEnvio.CORREO_ARGENTINO,
+            tipo_entrega=Pedido.TipoEntrega.DOMICILIO,
+            subtotal=Decimal("18000.00"),
+            total=Decimal("23000.00"),
+            estado=Pedido.Estado.PAGADO,
+        )
+        ItemPedido.objects.create(
+            pedido=pedido_pago,
+            producto=self.producto,
+            cantidad=1,
+        )
+
+        pedido_pendiente = Pedido.objects.create(
+            nombre="Pedro",
+            apellido="SinPago",
+            email="pedro@test.com",
+            telefono="2610000000",
+            calle="Mitre",
+            numero="50",
+            localidad="Mendoza",
+            codigo_postal="5500",
+            metodo_envio=Pedido.MetodoEnvio.CORREO_ARGENTINO,
+            tipo_entrega=Pedido.TipoEntrega.DOMICILIO,
+            subtotal=Decimal("18000.00"),
+            total=Decimal("23000.00"),
+            estado=Pedido.Estado.PENDIENTE,
+        )
+
+        self.client.force_login(self.admin_user)
+        url_changelist = reverse("admin:pedidos_pedido_changelist")
+
+        with override_settings(
+            MICORREO_ENV="test",
+            MICORREO_USER="user_ca",
+            MICORREO_PASSWORD="pass_ca",
+        ):
+            with patch(
+                "services.micorreo.requests.post",
+                side_effect=[resp_token, resp_import],
+            ):
+                resp = self.client.post(
+                    url_changelist,
+                    {
+                        "action": "importar_envio_micorreo",
+                        "_selected_action": [str(pedido_pago.id), str(pedido_pendiente.id)],
+                    },
+                    follow=True,
+                )
+                self.assertEqual(resp.status_code, 200)
+
+        pedido_pago.refresh_from_db()
+        pedido_pendiente.refresh_from_db()
+
+        self.assertTrue(pedido_pago.envio_importado_micorreo)
+        self.assertEqual(pedido_pago.tracking_number, "SHIP-ADMIN-777")
+        self.assertFalse(pedido_pendiente.envio_importado_micorreo)
+
+
+
+
+

@@ -113,6 +113,32 @@ class Producto(models.Model):
     )
     stock = models.PositiveIntegerField("stock", default=0)
 
+    # --- Dimensiones y peso (Logística / Correo Argentino MiCorreo) ---
+    peso_gramos = models.PositiveIntegerField(
+        "peso (gramos)",
+        default=500,
+        validators=[MinValueValidator(1)],
+        help_text="Peso unitario del producto en gramos (entre 1 y 50000 g).",
+    )
+    alto_cm = models.PositiveIntegerField(
+        "alto (cm)",
+        default=15,
+        validators=[MinValueValidator(1)],
+        help_text="Alto del paquete en centímetros.",
+    )
+    ancho_cm = models.PositiveIntegerField(
+        "ancho (cm)",
+        default=15,
+        validators=[MinValueValidator(1)],
+        help_text="Ancho del paquete en centímetros.",
+    )
+    largo_cm = models.PositiveIntegerField(
+        "largo (cm)",
+        default=15,
+        validators=[MinValueValidator(1)],
+        help_text="Largo del paquete en centímetros.",
+    )
+
     # --- Visibilidad / promociones ---
     activo = models.BooleanField(
         "visible en la tienda",
@@ -134,6 +160,18 @@ class Producto(models.Model):
         "requiere fotos",
         default=False,
         help_text="Marcar si el producto necesita que el cliente envíe sus fotos para personalizarlo (ej. packs de fotos, fotolibros).",
+    )
+
+    # --- Métricas de interacción y popularidad ---
+    vistas = models.PositiveBigIntegerField(
+        "visualizaciones",
+        default=0,
+        help_text="Cantidad de veces que los usuarios vieron el detalle o buscaron este producto.",
+    )
+    agregados_carrito = models.PositiveBigIntegerField(
+        "intenciones de compra (carrito)",
+        default=0,
+        help_text="Cantidad de veces que este producto fue agregado a un carrito de compras.",
     )
 
     # --- Auditoría ---
@@ -171,6 +209,19 @@ class Producto(models.Model):
                 raise ValidationError(
                     {"precio_oferta": "El precio de oferta debe ser menor al precio normal."}
                 )
+        if self.peso_gramos is not None and (self.peso_gramos < 1 or self.peso_gramos > 50000):
+            raise ValidationError(
+                {"peso_gramos": "El peso debe estar entre 1 y 50000 gramos según los límites de MiCorreo."}
+            )
+        if (
+            self.alto_cm is not None
+            and self.ancho_cm is not None
+            and self.largo_cm is not None
+            and (self.alto_cm + self.ancho_cm + self.largo_cm) > 300
+        ):
+            raise ValidationError(
+                "La suma de alto, ancho y largo no puede superar los 300 cm según los límites de MiCorreo."
+            )
 
     # ------------------------------------------------------------------
     # Lógica de negocio
@@ -338,4 +389,39 @@ class SiteStatistics(models.Model):
             total_visitas=models.F("total_visitas") + 1,
             ultima_visita=timezone.now(),
         )
+
+
+class VisitanteRecurrente(models.Model):
+    """
+    Registra la frecuencia de visitas de usuarios y clientes (autenticados o por sesión)
+    para identificar usuarios repetidos / recurrentes en el panel de estadísticas.
+    """
+
+    identificador = models.CharField("identificador de sesión / cliente", max_length=120, unique=True)
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="usuario registrado",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="visitas_recurrentes",
+    )
+    ip_address = models.GenericIPAddressField("dirección IP", null=True, blank=True)
+    total_visitas = models.PositiveIntegerField("cantidad de ingresos", default=1)
+    tiene_carrito_activo = models.BooleanField("con productos en carrito", default=False)
+    items_en_carrito = models.PositiveIntegerField("unidades en carrito", default=0)
+    primera_visita = models.DateTimeField("primer ingreso", auto_now_add=True)
+    ultima_visita = models.DateTimeField("último ingreso", auto_now=True)
+
+    class Meta:
+        verbose_name = "visitante / usuario recurrente"
+        verbose_name_plural = "visitantes y usuarios recurrentes"
+        ordering = ["-total_visitas", "-ultima_visita"]
+
+    def __str__(self):
+        if self.usuario:
+            nombre = f"{self.usuario.first_name} {self.usuario.last_name}".strip() or self.usuario.username
+            return f"{nombre} ({self.usuario.email}) — {self.total_visitas} visitas"
+        return f"Visitante #{self.identificador[:10]} — {self.total_visitas} visitas"
+
 

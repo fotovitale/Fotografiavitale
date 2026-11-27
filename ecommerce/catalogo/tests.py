@@ -210,8 +210,8 @@ class SiteStatisticsTests(TestCase):
         self.client.force_login(admin_user)
 
         self.assertEqual(SiteStatistics.obtener().total_visitas, 0)
-        self.client.get("/admin/")
-        self.client.get("/admin/catalogo/sitestatistics/")
+        self.client.get("/panel/")
+        self.client.get("/panel/catalogo/sitestatistics/")
         self.assertEqual(SiteStatistics.obtener().total_visitas, 0)
 
     def test_admin_sitestatistics_solo_lectura(self):
@@ -224,6 +224,42 @@ class SiteStatisticsTests(TestCase):
         resp_change = self.client.get(url_change)
         self.assertEqual(resp_change.status_code, 200)
         self.assertContains(resp_change, "total_visitas")
+        self.assertContains(resp_change, "Usuarios Repetidos")
+        self.assertContains(resp_change, "Intención de Compra")
+        self.assertContains(resp_change, "Ranking de Productos")
+
+    def test_metricas_usuarios_recurrentes_y_ranking_productos(self):
+        from catalogo.models import VisitanteRecurrente
+
+        cat = Categoria.objects.get(slug="tecnologia")
+        prod = Producto.objects.create(
+            nombre="Teclado Mecánico RGB",
+            categoria=cat,
+            precio=Decimal("30000"),
+            stock=10,
+            activo=True,
+        )
+
+        # 1. Dos visitas del mismo cliente -> queda registrado como usuario repetido (total_visitas = 2)
+        self.client.get(reverse("inicio"))
+        self.client.get(reverse("catalogo"))
+        visitante = VisitanteRecurrente.objects.first()
+        self.assertIsNotNone(visitante)
+        self.assertEqual(visitante.total_visitas, 2)
+
+        # 2. Registrar visualización del producto
+        resp_vista = self.client.get(reverse("api_registrar_vista_producto", args=[prod.id]))
+        self.assertEqual(resp_vista.status_code, 200)
+        prod.refresh_from_db()
+        self.assertEqual(prod.vistas, 1)
+
+        # 3. Agregar producto al carrito -> incrementa agregados_carrito (intención de compra)
+        self.client.get(reverse("carrito"), {"agregar": prod.id})
+        prod.refresh_from_db()
+        self.assertEqual(prod.agregados_carrito, 1)
+        visitante.refresh_from_db()
+        self.assertTrue(visitante.tiene_carrito_activo)
+        self.assertEqual(visitante.items_en_carrito, 1)
 
 
 class CarritoEnviopackTests(TestCase):
@@ -586,7 +622,8 @@ class CarritoEnviopackTests(TestCase):
         self.assertEqual(pedido.total, Decimal("15000"))
         self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
 
-    def test_pago_exitoso_actualiza_pedido_descuenta_stock_y_vacia_carrito(self):
+    @patch("pedidos.services.mercadopago.consultar_pago_mp", return_value=None)
+    def test_pago_exitoso_actualiza_pedido_descuenta_stock_y_vacia_carrito(self, _mock_mp_api):
         from pedidos.models import Pedido, ItemPedido, Pago
         cat = Categoria.objects.get(slug="tecnologia")
         prod1 = Producto.objects.create(nombre="Auriculares Pro", categoria=cat, precio=Decimal("5000"), stock=10, activo=True)
@@ -775,7 +812,8 @@ class CarritoEnviopackTests(TestCase):
         self.assertEqual(pedido.total, Decimal("3500"))
         self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
 
-    def test_pago_exitoso_encuentra_pedido_por_pedido_id_o_sesion_y_descuenta_stock(self):
+    @patch("pedidos.services.mercadopago.consultar_pago_mp", return_value=None)
+    def test_pago_exitoso_encuentra_pedido_por_pedido_id_o_sesion_y_descuenta_stock(self, _mock_mp_api):
         from pedidos.models import Pedido, ItemPedido
         cat = Categoria.objects.get(slug="tecnologia")
         prod = Producto.objects.create(nombre="Mouse Gamer", categoria=cat, precio=Decimal("8000"), stock=6, activo=True)
@@ -1352,6 +1390,176 @@ class ImageGalleryAndReturnsPolicyTests(TestCase):
         # No debe haber botón de devolución para el pedido pendiente
         url_pendiente_msg = f"Hola%20Fotograf%C3%ADa%20Vitale%2C%20quiero%20consultar%20sobre%20un%20cambio%20o%20devoluci%C3%B3n%20de%20mi%20pedido%20%23{pedido_pendiente.id}."
         self.assertNotIn(url_pendiente_msg, content)
+
+
+class CorreoArgentinoCheckoutTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.cat = Categoria.objects.get(slug="fotografia")
+        cls.prod = Producto.objects.create(
+            nombre="Álbum Polaroid",
+            categoria=cls.cat,
+            precio=Decimal("10000"),
+            stock=5,
+            activo=True,
+        )
+
+    def test_api_cotizar_envio_sin_cp_retorna_400(self):
+        resp = self.client.get(reverse("api_cotizar_envio"))
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.json()["status"], "error")
+
+    def test_api_cotizar_envio_con_carrito_calcula_peso_volumen_y_total(self):
+        session = self.client.session
+        session["carrito"] = {str(self.prod.id): 2}
+        session.save()
+
+        resp = self.client.get(reverse("api_cotizar_envio"), {"codigo_postal": "5500"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(data["modo"], "simulado")
+        self.assertEqual(data["codigo_postal"], "5500")
+        self.assertEqual(data["costo_envio"], 5000.0)
+        self.assertEqual(data["subtotal"], 20000.0)
+        self.assertEqual(data["total"], 25000.0)
+        self.assertEqual(data["peso_total_gramos"], 1000)
+        self.assertEqual(data["peso_total"], 1.0)
+        self.assertEqual(data["volumen_total"], 6750.0)
+        self.assertEqual(data["metodo_envio"], "correo_argentino")
+        # Verifica que devuelve tarifas tanto para Domicilio (D) como Sucursal (S)
+        modalidades = {r["deliveredType"] for r in data["rates"]}
+        self.assertEqual(modalidades, {"D", "S"})
+
+    def test_api_sucursales_correo_endpoint_y_validacion(self):
+        # Sin provincia -> 400
+        resp_bad = self.client.get(reverse("api_sucursales_correo"))
+        self.assertEqual(resp_bad.status_code, 400)
+
+        # Provincia inválida -> 400
+        resp_inv = self.client.get(reverse("api_sucursales_correo"), {"provincia": "ZZ"})
+        self.assertEqual(resp_inv.status_code, 400)
+
+        # Provincia válida (Mendoza 'M') en fallback limpio
+        resp_ok = self.client.get(reverse("api_sucursales_correo"), {"provincia": "M"})
+        self.assertEqual(resp_ok.status_code, 200)
+        data = resp_ok.json()
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(data["provincia"], "M")
+        self.assertTrue(len(data["sucursales"]) >= 1)
+        self.assertTrue(data["sucursales"][0]["services"]["pickupAvailability"])
+
+    @patch("pedidos.services.mercadopago.crear_preferencia_mp")
+    def test_checkout_micorreo_sucursal_guarda_tipo_entrega_y_sucursal_codigo(self, mock_mp):
+        mock_mp.return_value = {
+            "id": "mp-pref-ca-suc",
+            "init_point": "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=mp-pref-ca-suc",
+        }
+        from pedidos.models import Pedido
+
+        session = self.client.session
+        session["carrito"] = {str(self.prod.id): 1}
+        session.save()
+
+        # Si envía tipo_entrega='S' sin sucursal_codigo -> debe rechazar con 400
+        resp_sin_suc = self.client.post(
+            reverse("checkout"),
+            {
+                "nombre": "Julieta",
+                "apellido": "Paz",
+                "email": "juli@test.com",
+                "telefono": "2615551122",
+                "codigo_postal": "5570",
+                "provincia_codigo": "M",
+                "costo_envio": "3800",
+                "envio_nombre": "Correo Argentino a Sucursal",
+                "envio_modalidad": "S",
+                "tipo_entrega": "S",
+                "metodo_envio": "correo_argentino",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp_sin_suc.status_code, 400)
+
+        # Con sucursal_codigo válido -> crea Pedido con tipo_entrega='S' y sucursal_codigo='M5570'
+        resp_ok = self.client.post(
+            reverse("checkout"),
+            {
+                "nombre": "Julieta",
+                "apellido": "Paz",
+                "email": "juli@test.com",
+                "telefono": "2615551122",
+                "codigo_postal": "5570",
+                "provincia_codigo": "M",
+                "sucursal_codigo": "M5570",
+                "costo_envio": "3800",
+                "envio_nombre": "Correo Argentino a Sucursal",
+                "envio_modalidad": "S",
+                "tipo_entrega": "S",
+                "metodo_envio": "correo_argentino",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp_ok.status_code, 200)
+        pedido = Pedido.objects.get(id=resp_ok.json()["pedido_id"])
+        self.assertEqual(pedido.tipo_entrega, "S")
+        self.assertEqual(pedido.sucursal_codigo, "M5570")
+        self.assertEqual(pedido.provincia_codigo, "M")
+        self.assertFalse(pedido.envio_importado_micorreo)
+        self.assertIsNone(pedido.tracking_number)
+
+    @patch("pedidos.services.mercadopago.crear_preferencia_mp")
+    def test_checkout_con_envio_correo_argentino_suma_costo_mp_y_registra_metodo(self, mock_mp):
+        mock_mp.return_value = {
+            "id": "mp-pref-ca",
+            "init_point": "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=mp-pref-ca",
+        }
+        from pedidos.models import Pedido
+
+        session = self.client.session
+        session["carrito"] = {str(self.prod.id): 1}
+        session.save()
+
+        # 1. El usuario cotiza con Correo Argentino
+        self.client.post(reverse("api_cotizar_envio"), {"codigo_postal": "5570"})
+
+        # 2. El usuario finaliza el checkout
+        resp = self.client.post(
+            reverse("checkout"),
+            {
+                "nombre": "Sofía",
+                "apellido": "Martínez",
+                "email": "sofia@test.com",
+                "telefono": "2617778899",
+                "calle": "9 de Julio",
+                "numero": "73",
+                "localidad": "San Martín",
+                "codigo_postal": "5570",
+                "costo_envio": "5000",
+                "envio_nombre": "Correo Argentino - Envío Estándar",
+                "envio_modalidad": "D",
+                "metodo_envio": "correo_argentino",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["status"], "ok")
+
+        pedido = Pedido.objects.get(id=data["pedido_id"])
+        self.assertEqual(pedido.metodo_envio, "correo_argentino")
+        self.assertEqual(pedido.costo_envio, Decimal("5000"))
+        self.assertEqual(pedido.subtotal, Decimal("10000"))
+        self.assertEqual(pedido.total, Decimal("15000"))
+
+        # Verificar que el costo de Correo Argentino se sumó como ítem en Mercado Pago
+        items_mp = mock_mp.call_args[1]["items"]
+        self.assertEqual(len(items_mp), 2)
+        self.assertEqual(items_mp[0]["unit_price"], 10000.0)
+        self.assertEqual(items_mp[1]["id"], "ENVIO")
+        self.assertEqual(items_mp[1]["unit_price"], 5000.0)
+        self.assertIn("Correo Argentino", items_mp[1]["title"])
+
 
 
 

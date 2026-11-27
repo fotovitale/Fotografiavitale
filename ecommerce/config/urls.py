@@ -11,7 +11,7 @@ admin.site.site_title = "Fotografía Vitale"
 admin.site.index_title = "Gestión de la tienda"
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    path("panel/", admin.site.urls),
     path("", include("catalogo.urls")),
 ]
 

@@ -10,6 +10,13 @@ from django.urls import reverse
 from catalogo.enviopack import obtener_cotizacion_enviopack
 from pedidos.models import Pedido
 from pedidos.services.mercadopago import crear_preferencia_mp, credenciales_configuradas
+from services.micorreo import (
+    PROVINCIAS_MICORREO,
+    MiCorreoError,
+    MiCorreoService,
+    MiCorreoValidationError,
+    inferir_provincia_por_cp,
+)
 from .forms import RegistroUsuarioForm, LoginUsuarioForm
 from .models import Categoria, Producto
 
@@ -227,6 +234,8 @@ def carrito(request):
             if nueva_cant > cant_actual:
                 carrito_sesion[str_id] = nueva_cant
                 modificado = True
+                from django.db.models import F
+                Producto.objects.filter(pk=p.pk).update(agregados_carrito=F("agregados_carrito") + 1)
 
     if remover_id and str(remover_id) in carrito_sesion:
         str_id = str(remover_id)
@@ -457,6 +466,276 @@ def carrito(request):
     return render(request, "carrito.html", context)
 
 
+def api_cotizar_envio(request):
+    """
+    Endpoint AJAX (GET/POST) para cotizar envíos con MiCorreo (Correo Argentino).
+    Construye la lista de paquetes reales del carrito (`quantity`, `weight`, `height`, `width`, `length`),
+    invoca `MiCorreoService().cotizar()` con `deliveredType=None` para obtener tarifas a Domicilio (D)
+    y Sucursal (S) en un solo request, y mantiene un fallback limpio si faltan credenciales en `.env`.
+    """
+    codigo_postal = (
+        request.POST.get("codigo_postal")
+        or request.GET.get("codigo_postal")
+        or ""
+    ).strip()
+
+    if not codigo_postal and request.body:
+        try:
+            body_data = json.loads(request.body.decode("utf-8"))
+            if isinstance(body_data, dict):
+                codigo_postal = str(body_data.get("codigo_postal", "")).strip()
+        except Exception:
+            pass
+
+    if not codigo_postal:
+        return JsonResponse(
+            {"status": "error", "exito": False, "message": "Ingresá un código postal válido."},
+            status=400,
+        )
+
+    carrito_sesion = request.session.get("carrito", {})
+    if not isinstance(carrito_sesion, dict):
+        carrito_sesion = {}
+
+    subtotal_productos = Decimal("0")
+    items_micorreo = []
+    peso_total_gramos = 0
+    volumen_total_cm3 = 0
+
+    if carrito_sesion:
+        ids = [int(k) for k in carrito_sesion.keys() if str(k).isdigit()]
+        productos_map = {p.id: p for p in Producto.objects.filter(id__in=ids, activo=True)}
+
+        for str_id, cant in carrito_sesion.items():
+            elem_cant = (
+                cant
+                if isinstance(cant, int)
+                else (cant.get("cantidad", 1) if isinstance(cant, dict) else 1)
+            )
+            cantidad_int = max(1, int(elem_cant))
+            if str(str_id).isdigit():
+                prod = productos_map.get(int(str_id))
+                if prod:
+                    if prod.precio_final:
+                        subtotal_productos += prod.precio_final * Decimal(cantidad_int)
+                    peso_g = int(prod.peso_gramos or 500)
+                    alto_cm = int(prod.alto_cm or 15)
+                    ancho_cm = int(prod.ancho_cm or 15)
+                    largo_cm = int(prod.largo_cm or 15)
+                    items_micorreo.append(
+                        {
+                            "quantity": cantidad_int,
+                            "weight": peso_g,
+                            "height": alto_cm,
+                            "width": ancho_cm,
+                            "length": largo_cm,
+                        }
+                    )
+                    peso_total_gramos += peso_g * cantidad_int
+                    volumen_total_cm3 += (alto_cm * ancho_cm * largo_cm) * cantidad_int
+
+    if not items_micorreo:
+        items_micorreo = [
+            {
+                "quantity": 1,
+                "weight": 500,
+                "height": 15,
+                "width": 15,
+                "length": 15,
+            }
+        ]
+        peso_total_gramos = 500
+        volumen_total_cm3 = 15 * 15 * 15
+
+    servicio = MiCorreoService()
+    try:
+        resultado = servicio.cotizar(cp_destino=codigo_postal, items=items_micorreo)
+    except MiCorreoValidationError as exc:
+        return JsonResponse(
+            {"status": "error", "exito": False, "message": str(exc)},
+            status=400,
+        )
+    except MiCorreoError as exc:
+        return JsonResponse(
+            {
+                "status": "error",
+                "exito": False,
+                "message": f"No se pudo cotizar el envío con Correo Argentino: {exc}",
+            },
+            status=502,
+        )
+
+    rates_raw = resultado.get("rates") or []
+    if not rates_raw:
+        return JsonResponse(
+            {
+                "status": "error",
+                "exito": False,
+                "message": "No hay tarifas disponibles en Correo Argentino para ese código postal.",
+            },
+            status=400,
+        )
+
+    rates_formateadas = []
+    tarifa_domicilio = None
+    tarifa_sucursal = None
+
+    for r in rates_raw:
+        dtype = str(r.get("deliveredType") or "D").strip().upper()
+        precio = Decimal(str(r.get("price", 0))).quantize(Decimal("0.01"))
+        d_min = str(r.get("deliveryTimeMin") or "").strip()
+        d_max = str(r.get("deliveryTimeMax") or "").strip()
+        if d_min and d_max:
+            demora_txt = f"{d_min} a {d_max} días hábiles"
+        elif d_max:
+            demora_txt = f"Hasta {d_max} días hábiles"
+        else:
+            demora_txt = "3 a 6 días hábiles"
+
+        etiqueta_def = (
+            "Correo Argentino a Sucursal" if dtype == "S" else "Correo Argentino a Domicilio"
+        )
+        nombre_srv = r.get("productName") or etiqueta_def
+        item_rate = {
+            "deliveredType": dtype,
+            "modalidad": dtype,
+            "productType": r.get("productType") or "CP",
+            "productName": nombre_srv,
+            "price": float(precio),
+            "costo": float(precio),
+            "deliveryTimeMin": d_min,
+            "deliveryTimeMax": d_max,
+            "demora_estimada": demora_txt,
+        }
+        rates_formateadas.append(item_rate)
+        if dtype == "D" and tarifa_domicilio is None:
+            tarifa_domicilio = item_rate
+        elif dtype == "S" and tarifa_sucursal is None:
+            tarifa_sucursal = item_rate
+
+    principal = tarifa_domicilio or rates_formateadas[0]
+    costo_decimal = Decimal(str(principal["price"])).quantize(Decimal("0.01"))
+    servicio_nombre = principal["productName"]
+    demora = principal["demora_estimada"]
+    modalidad_principal = principal["deliveredType"]
+    total_final = subtotal_productos + costo_decimal
+    provincia_sugerida = inferir_provincia_por_cp(codigo_postal)
+
+    request.session["envio_seleccionado"] = {
+        "codigo_postal": codigo_postal,
+        "costo": str(costo_decimal),
+        "nombre": servicio_nombre,
+        "metodo_envio": "correo_argentino",
+        "modalidad": modalidad_principal,
+    }
+    request.session.modified = True
+
+    return JsonResponse({
+        "status": "ok",
+        "exito": True,
+        "modo": resultado.get("modo", "test"),
+        "codigo_postal": codigo_postal,
+        "provincia_sugerida": provincia_sugerida,
+        "rates": rates_formateadas,
+        "tarifas": rates_formateadas,
+        "domicilio": tarifa_domicilio,
+        "sucursal": tarifa_sucursal,
+        "costo_envio": float(costo_decimal),
+        "costo": float(costo_decimal),
+        "subtotal": float(subtotal_productos),
+        "total": float(total_final),
+        "total_con_envio": float(total_final),
+        "servicio": servicio_nombre,
+        "demora_estimada": demora,
+        "metodo_envio": "correo_argentino",
+        "peso_total_gramos": peso_total_gramos,
+        "peso_total": round(peso_total_gramos / 1000.0, 3),
+        "volumen_total": float(volumen_total_cm3),
+    })
+
+
+def api_sucursales_correo(request):
+    """
+    Endpoint GET `/api/sucursales-correo/?provincia=<codigo>` para poblar el selector
+    de sucursales de Correo Argentino cuando el cliente elige 'Retiro en sucursal' (`S`).
+    """
+    provincia = (request.GET.get("provincia") or "").strip().upper()
+    if not provincia:
+        return JsonResponse(
+            {
+                "status": "error",
+                "exito": False,
+                "message": "El parámetro 'provincia' (código de 1 letra, ej. M) es obligatorio.",
+            },
+            status=400,
+        )
+
+    servicio = MiCorreoService()
+    try:
+        agencias = servicio.obtener_sucursales(province_code=provincia)
+    except MiCorreoValidationError as exc:
+        return JsonResponse(
+            {"status": "error", "exito": False, "message": str(exc)},
+            status=400,
+        )
+    except MiCorreoError as exc:
+        return JsonResponse(
+            {
+                "status": "error",
+                "exito": False,
+                "message": f"No se pudieron consultar las sucursales de Correo Argentino: {exc}",
+            },
+            status=502,
+        )
+
+    sucursales = []
+    for ag in agencias:
+        loc = ag.get("location") or {}
+        addr = loc.get("address") or {}
+        calle = str(addr.get("streetName") or "").strip()
+        altura = str(addr.get("streetNumber") or "").strip()
+        localidad = str(addr.get("locality") or addr.get("city") or "").strip()
+        cp = str(addr.get("postalCode") or "").strip()
+        partes_dir = [p for p in [f"{calle} {altura}".strip(), localidad] if p]
+        direccion_legible = ", ".join(partes_dir)
+        if cp:
+            direccion_legible = f"{direccion_legible} (CP {cp})" if direccion_legible else f"CP {cp}"
+
+        sucursales.append(
+            {
+                "code": ag.get("code"),
+                "name": ag.get("name"),
+                "address": direccion_legible,
+                "locality": localidad,
+                "postalCode": cp,
+                "provinceCode": addr.get("provinceCode") or provincia,
+                "services": ag.get("services") or {},
+                "status": ag.get("status", "ACTIVE"),
+            }
+        )
+
+    return JsonResponse(
+        {
+            "status": "ok",
+            "exito": True,
+            "modo": servicio.env if servicio.tiene_credenciales else "simulado",
+            "provincia": provincia,
+            "provincia_nombre": PROVINCIAS_MICORREO.get(provincia, ""),
+            "sucursales": sucursales,
+        }
+    )
+
+
+def api_registrar_vista_producto(request, producto_id):
+    """Incrementa de forma atómica el contador de visualizaciones de un producto."""
+    from django.db.models import F
+
+    actualizados = Producto.objects.filter(pk=producto_id, activo=True).update(
+        vistas=F("vistas") + 1
+    )
+    return JsonResponse({"status": "ok", "updated": bool(actualizados)})
+
+
 def checkout(request):
     """
     Procesa el formulario de checkout:
@@ -521,16 +800,86 @@ def checkout(request):
     piso_depto = request.POST.get("piso_depto", "").strip()
     localidad = request.POST.get("localidad", "").strip()
     codigo_postal = request.POST.get("codigo_postal", "").strip()
+    provincia_codigo = (
+        request.POST.get("provincia_codigo") or request.POST.get("provincia") or ""
+    ).strip().upper()
+    sucursal_codigo = (request.POST.get("sucursal_codigo") or "").strip() or None
 
     # Datos del transporte
-    envio_nombre = request.POST.get("envio_nombre", "").strip() or "Envíopack"
-    envio_modalidad = request.POST.get("envio_modalidad", "").strip() or "D"
-    costo_envio_param = request.POST.get("costo_envio", "0")
+    envio_nombre = request.POST.get("envio_nombre", "").strip()
+    tipo_entrega_post = request.POST.get("tipo_entrega", "").strip().upper()
+    envio_modalidad = (
+        request.POST.get("envio_modalidad", "").strip()
+        or tipo_entrega_post
+        or "D"
+    )
+    metodo_envio_param = request.POST.get("metodo_envio", "").strip()
+    costo_envio_param = request.POST.get("costo_envio", "")
+
+    # Recuperar datos del envío cotizado en sesión si no se enviaron explícitamente en el POST
+    envio_sesion = request.session.get("envio_seleccionado", {})
+    if not isinstance(envio_sesion, dict):
+        envio_sesion = {}
+
+    if not codigo_postal and envio_sesion.get("codigo_postal"):
+        codigo_postal = str(envio_sesion.get("codigo_postal")).strip()
 
     try:
-        costo_envio = Decimal(str(costo_envio_param).replace(",", "."))
+        if costo_envio_param is not None and str(costo_envio_param).strip() != "":
+            costo_envio = Decimal(str(costo_envio_param).replace(",", "."))
+        elif envio_sesion.get("costo"):
+            costo_envio = Decimal(str(envio_sesion.get("costo")).replace(",", "."))
+        else:
+            costo_envio = Decimal("0")
     except (ValueError, TypeError, ArithmeticError):
         costo_envio = Decimal("0")
+
+    # Si no se pasó costo pero hay un envío de Correo Argentino cotizado en sesión para ese CP
+    if (
+        costo_envio <= Decimal("0")
+        and envio_modalidad.upper() not in ("LOCAL", "L")
+        and envio_sesion.get("metodo_envio") == "correo_argentino"
+        and envio_sesion.get("costo")
+    ):
+        try:
+            costo_envio = Decimal(str(envio_sesion["costo"]).replace(",", "."))
+        except (ValueError, TypeError, ArithmeticError):
+            pass
+
+    if not envio_nombre:
+        if costo_envio > Decimal("0"):
+            envio_nombre = envio_sesion.get("nombre") or "Correo Argentino"
+        elif envio_modalidad.upper() in ("LOCAL", "L"):
+            envio_nombre = "Retiro por el local"
+        else:
+            envio_nombre = "Correo Argentino"
+
+    # Determinar metodo_envio para el modelo Pedido
+    if metodo_envio_param in dict(Pedido.MetodoEnvio.choices):
+        metodo_envio = metodo_envio_param
+    elif (
+        costo_envio > Decimal("0")
+        or "correo argentino" in envio_nombre.lower()
+        or envio_sesion.get("metodo_envio") == "correo_argentino"
+    ):
+        metodo_envio = Pedido.MetodoEnvio.CORREO_ARGENTINO
+    elif envio_modalidad.upper() in ("LOCAL", "L") or "local" in envio_nombre.lower():
+        metodo_envio = Pedido.MetodoEnvio.RETIRO_LOCAL
+    else:
+        metodo_envio = Pedido.MetodoEnvio.CORREO_ARGENTINO
+
+    # Determinar tipo_entrega normalizado ('D' domicilio / 'S' sucursal) para MiCorreo
+    if metodo_envio == Pedido.MetodoEnvio.RETIRO_LOCAL or envio_modalidad.upper() in ("LOCAL", "L"):
+        tipo_entrega_final = ""
+    elif tipo_entrega_post == "S" or envio_modalidad.upper() in ("S", "SUCURSAL"):
+        tipo_entrega_final = Pedido.TipoEntrega.SUCURSAL
+    else:
+        tipo_entrega_final = Pedido.TipoEntrega.DOMICILIO
+
+    if not provincia_codigo and codigo_postal:
+        provincia_codigo = inferir_provincia_por_cp(codigo_postal)
+    if provincia_codigo and provincia_codigo not in PROVINCIAS_MICORREO:
+        provincia_codigo = None
 
     # Validaciones
     errores = []
@@ -542,6 +891,14 @@ def checkout(request):
         errores.append("El email es obligatorio.")
     if not telefono:
         errores.append("El teléfono es obligatorio.")
+
+    # Si el cliente seleccionó retiro en sucursal de Correo Argentino mediante tipo_entrega='S', exigir sucursal
+    if (
+        tipo_entrega_post == "S"
+        and metodo_envio == Pedido.MetodoEnvio.CORREO_ARGENTINO
+        and not sucursal_codigo
+    ):
+        errores.append("Seleccioná una sucursal de Correo Argentino para el retiro.")
 
     # La dirección solo es obligatoria si la modalidad es a domicilio ('D' o 'N')
     es_a_domicilio = envio_modalidad.upper() in ("D", "N", "DOMICILIO") or "domicilio" in envio_modalidad.lower()
@@ -560,7 +917,7 @@ def checkout(request):
 
     total_con_envio = subtotal_productos + costo_envio
 
-    from pedidos.models import Pedido, ItemPedido
+    from pedidos.models import ItemPedido
     from pedidos.services.mercadopago import crear_preferencia
 
     # Detectar si algún producto requiere imágenes personalizadas
@@ -582,7 +939,11 @@ def checkout(request):
         numero=numero,
         piso_depto=piso_depto,
         localidad=localidad,
+        provincia_codigo=provincia_codigo or None,
         codigo_postal=codigo_postal,
+        metodo_envio=metodo_envio,
+        tipo_entrega=tipo_entrega_final,
+        sucursal_codigo=sucursal_codigo if tipo_entrega_final == "S" else None,
         envio_nombre=envio_nombre,
         envio_modalidad=envio_modalidad,
         costo_envio=costo_envio,
@@ -719,7 +1080,13 @@ def pago_exitoso(request):
 
     print(f"  > Pedido resultante: {pedido} (ID: {getattr(pedido, 'id', None)}, Estado actual: {getattr(pedido, 'estado', None)})")
 
-    # 3. Evaluación de estado de pago aprobado
+    # 3. Evaluación de estado de pago aprobado y validación antifraude
+    from pedidos.services.mercadopago import consultar_pago_mp
+
+    datos_mp_oficial = None
+    if payment_id and payment_id.lower() not in ("null", "none", ""):
+        datos_mp_oficial = consultar_pago_mp(payment_id)
+
     es_rechazado = status in ("rejected", "cancelled", "refunded", "in_mediation", "charged_back") or collection_status in ("rejected", "cancelled", "refunded")
     es_aprobado = not es_rechazado and (
         status in ("approved", "accredited", "authorized")
@@ -728,6 +1095,20 @@ def pago_exitoso(request):
         or status in ("null", "none", "")
         or collection_status in ("null", "none", "")
     )
+
+    # Si la API oficial de Mercado Pago devolvió datos para este payment_id, validar antifraude
+    if isinstance(datos_mp_oficial, dict) and datos_mp_oficial.get("status"):
+        estado_api = str(datos_mp_oficial.get("status")).strip().lower()
+        if estado_api != "approved":
+            es_aprobado = False
+            print(f"  [!] ANTIFRAUDE MP: Estado oficial en API es '{estado_api}' (no 'approved').")
+        elif pedido and datos_mp_oficial.get("transaction_amount") is not None:
+            monto_api = Decimal(str(datos_mp_oficial["transaction_amount"])).quantize(Decimal("0.01"))
+            total_bd = Decimal(str(pedido.total)).quantize(Decimal("0.01"))
+            if monto_api != total_bd:
+                es_aprobado = False
+                print(f"  [!] ANTIFRAUDE MP: Monto pagado ({monto_api}) no coincide con total del pedido ({total_bd}).")
+
     print(f"  > Evaluación condición pago: es_aprobado={es_aprobado} (es_rechazado={es_rechazado})")
 
     # 4. Actualización a PAGADO y deducción de stock
@@ -756,19 +1137,26 @@ def pago_exitoso(request):
         if not es_aprobado:
             print(f"  [!] ADVERTENCIA: El pago no fue considerado aprobado (status='{status}', collection_status='{collection_status}').")
 
-    # 5. Registro de Pago en la base de datos
-    if pedido and payment_id and payment_id.lower() not in ("null", "none", ""):
+    # 5. Registro de Pago en la base de datos (o asiento automático si es aprobado)
+    pago_obj = None
+    if pedido and (payment_id and payment_id.lower() not in ("null", "none", "") or es_aprobado):
+        id_pago_final = (
+            str(payment_id)
+            if payment_id and payment_id.lower() not in ("null", "none", "")
+            else f"MP-PEDIDO-{pedido.id}"
+        )
         try:
-            Pago.objects.get_or_create(
-                mp_payment_id=str(payment_id),
+            pago_obj, _ = Pago.objects.get_or_create(
+                mp_payment_id=id_pago_final,
                 defaults={
                     "pedido": pedido,
                     "estado_mp": Pago.EstadoMP.APPROVED if es_aprobado else Pago.EstadoMP.PENDING,
                     "monto": pedido.total,
                     "estado_detalle": status or collection_status or "approved",
+                    "metodo_pago": "Mercado Pago Checkout Pro",
                 }
             )
-            print(f"  [*] Objeto Pago #{payment_id} registrado en BD.")
+            print(f"  [*] Objeto Pago #{id_pago_final} registrado en BD.")
         except Exception as e:
             print(f"  [!] Aviso al registrar Pago: {e}")
 
@@ -776,6 +1164,21 @@ def pago_exitoso(request):
     request.session["carrito"] = {}
     request.session.modified = True
     print("  [*] Carrito de compras vaciado de la sesión.")
+
+    # 7. Notificación automática no bloqueante por WhatsApp al negocio
+    if pedido and es_aprobado:
+        try:
+            from pedidos.services.whatsapp import enviar_alerta_venta_whatsapp
+            enviar_alerta_venta_whatsapp(
+                pedido=pedido,
+                pago=pago_obj,
+                payment_id=payment_id,
+                async_call=True,
+            )
+            print(f"  [*] Alerta de WhatsApp despachada para Pedido #{pedido.id}.")
+        except Exception as e:
+            print(f"  [!] Aviso al disparar alerta de WhatsApp: {e}")
+
     print("=" * 65 + "\n")
 
     if pedido:
@@ -793,6 +1196,106 @@ def pago_exitoso(request):
         "total_items_carrito": 0,
     }
     return render(request, "pago_exitoso.html", context)
+
+
+from django.views.decorators.csrf import csrf_exempt
+
+
+@csrf_exempt
+def webhook_mercadopago(request):
+    """
+    Vista receptora de notificaciones (Webhooks / IPN) de Mercado Pago.
+    Implementa Validación Antifraude estricta:
+    1. No confía en el JSON entrante.
+    2. Toma el ID de pago recibido (`data.id` o `id`), consulta la API oficial de
+       Mercado Pago usando el Access Token y verifica que el estado sea `'approved'`.
+    3. Valida que el monto pagado (`transaction_amount`) coincida exactamente con el
+       total del pedido (`pedido.total`) en la base de datos antes de darlo por pagado.
+    """
+    from django.db import transaction
+    from pedidos.models import Pedido, Pago
+    from pedidos.services.mercadopago import verificar_pago_antifraude
+
+    if request.method not in ("POST", "GET"):
+        return JsonResponse({"status": "error", "message": "Método no permitido."}, status=405)
+
+    datos = {}
+    if request.body:
+        try:
+            datos = json.loads(request.body.decode("utf-8"))
+        except Exception:
+            datos = {}
+
+    payment_id = (
+        ((datos.get("data") or {}).get("id") if isinstance(datos.get("data"), dict) else None)
+        or datos.get("id")
+        or request.GET.get("data.id")
+        or request.GET.get("id")
+        or ""
+    )
+    payment_id = str(payment_id).strip()
+
+    if not payment_id:
+        return JsonResponse(
+            {"status": "ignored", "message": "Sin payment_id para verificar."},
+            status=200,
+        )
+
+    es_valido, datos_pago, pedido, motivo = verificar_pago_antifraude(payment_id=payment_id)
+
+    if not es_valido:
+        return JsonResponse(
+            {
+                "status": "rejected",
+                "payment_id": payment_id,
+                "reason": motivo,
+            },
+            status=400,
+        )
+
+    # El pago es genuino, su estado en MP es 'approved' y el monto coincide exactamente con pedido.total
+    with transaction.atomic():
+        p_actualizado = Pedido.objects.select_for_update().get(pk=pedido.pk)
+        if p_actualizado.estado != Pedido.Estado.PAGADO:
+            for item in p_actualizado.items.select_related("producto"):
+                if item.producto_id:
+                    prod = Producto.objects.select_for_update().get(pk=item.producto_id)
+                    prod.stock = max(0, prod.stock - item.cantidad)
+                    prod.save(update_fields=["stock", "actualizado"])
+            p_actualizado.estado = Pedido.Estado.PAGADO
+            p_actualizado.save(update_fields=["estado", "actualizado"])
+
+        pago_obj, _ = Pago.objects.update_or_create(
+            mp_payment_id=str(payment_id),
+            defaults={
+                "pedido": p_actualizado,
+                "estado_mp": Pago.EstadoMP.APPROVED,
+                "estado_detalle": str(datos_pago.get("status_detail") or "approved"),
+                "monto": Decimal(str(datos_pago.get("transaction_amount"))),
+                "metodo_pago": str(datos_pago.get("payment_type_id") or ""),
+                "respuesta_cruda": datos_pago,
+            },
+        )
+
+    try:
+        from pedidos.services.whatsapp import enviar_alerta_venta_whatsapp
+        enviar_alerta_venta_whatsapp(
+            pedido=p_actualizado,
+            pago=pago_obj,
+            payment_id=str(payment_id),
+            async_call=True,
+        )
+    except Exception:
+        pass
+
+    return JsonResponse(
+        {
+            "status": "ok",
+            "pedido_id": p_actualizado.id,
+            "payment_id": str(payment_id),
+        },
+        status=200,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -891,6 +1394,7 @@ def robots_txt(request):
         "User-agent: *",
         "Allow: /",
         "Disallow: /admin/",
+        "Disallow: /panel/",
         "Disallow: /carrito/",
         "Disallow: /checkout/",
         "Disallow: /pago/",

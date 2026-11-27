@@ -2000,6 +2000,9 @@
             const prod = productosTotales.find(p => p.id === prodId);
             if (!prod) return;
 
+            // Registrar visualización del producto de forma asíncrona
+            fetch(`/api/producto/${prodId}/vista/`, { method: 'GET', headers: { 'X-Requested-With': 'XMLHttpRequest' } }).catch(() => {});
+
             currentQVProduct = prod;
             currentQVActivePhotoIndex = 0;
 

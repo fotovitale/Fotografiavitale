@@ -23,6 +23,16 @@ class Pedido(models.Model):
         CANCELADO = "cancelado", "Cancelado"
         ENTREGADO = "entregado", "Entregado"
 
+    class MetodoEnvio(models.TextChoices):
+        CORREO_ARGENTINO = "correo_argentino", "Correo Argentino"
+        ENVIOPACK = "enviopack", "Envíopack"
+        RETIRO_LOCAL = "retiro_local", "Retiro en local"
+        ACORDAR = "acordar", "A coordinar"
+
+    class TipoEntrega(models.TextChoices):
+        DOMICILIO = "D", "Domicilio"
+        SUCURSAL = "S", "Sucursal"
+
     codigo = models.UUIDField(
         "código", default=uuid.uuid4, unique=True, editable=False
     )
@@ -49,9 +59,40 @@ class Pedido(models.Model):
     numero = models.CharField("número", max_length=20, blank=True)
     piso_depto = models.CharField("piso / depto", max_length=50, blank=True)
     localidad = models.CharField("localidad", max_length=100, blank=True)
+    provincia_codigo = models.CharField(
+        "código de provincia (MiCorreo)", max_length=2, null=True, blank=True
+    )
     codigo_postal = models.CharField("código postal", max_length=20, blank=True)
 
     # Datos del envío
+    metodo_envio = models.CharField(
+        "método de envío",
+        max_length=50,
+        choices=MetodoEnvio.choices,
+        default=MetodoEnvio.CORREO_ARGENTINO,
+    )
+    tipo_entrega = models.CharField(
+        "tipo de entrega",
+        max_length=1,
+        choices=TipoEntrega.choices,
+        default=TipoEntrega.DOMICILIO,
+        blank=True,
+    )
+    sucursal_codigo = models.CharField(
+        "código de sucursal", max_length=50, null=True, blank=True
+    )
+    envio_importado_micorreo = models.BooleanField(
+        "envío importado a MiCorreo", default=False
+    )
+    tracking_number = models.CharField(
+        "tracking number (MiCorreo)", max_length=100, null=True, blank=True
+    )
+    codigo_seguimiento = models.CharField(
+        "código de seguimiento", max_length=100, null=True, blank=True
+    )
+    etiqueta_envio = models.URLField(
+        "etiqueta de envío", max_length=500, null=True, blank=True
+    )
     envio_nombre = models.CharField("transporte / correo", max_length=100, blank=True)
     envio_modalidad = models.CharField("modalidad de envío", max_length=50, blank=True)
     costo_envio = models.DecimalField(
@@ -80,6 +121,13 @@ class Pedido(models.Model):
     # Mercado Pago
     mp_preference_id = models.CharField(
         "ID de preferencia (Mercado Pago)", max_length=100, blank=True
+    )
+
+    # Notificaciones WhatsApp
+    alerta_whatsapp_enviada = models.BooleanField(
+        "alerta WhatsApp enviada",
+        default=False,
+        help_text="Indica si ya se notificó al WhatsApp comercial sobre esta venta.",
     )
 
     creado = models.DateTimeField("creado", auto_now_add=True)

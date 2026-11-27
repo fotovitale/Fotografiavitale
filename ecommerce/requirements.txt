@@ -1,5 +1,6 @@
 asgiref==3.12.1
 Django==6.1.2
+django-jazzmin==3.0.5
 pillow==13.0.0
 python-dotenv==1.2.4
 requests>=2.31.0

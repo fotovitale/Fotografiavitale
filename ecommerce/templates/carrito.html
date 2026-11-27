@@ -551,7 +551,8 @@
             color: var(--primary);
         }
 
-        .form-group input {
+        .form-group input,
+        .form-group select {
             padding: 12px 14px;
             border: 2px solid var(--card-border);
             border-radius: 10px;
@@ -559,9 +560,11 @@
             outline: none;
             transition: border-color 0.2s, box-shadow 0.2s;
             font-family: inherit;
+            background-color: #fff;
         }
 
-        .form-group input:focus {
+        .form-group input:focus,
+        .form-group select:focus {
             border-color: var(--primary);
             box-shadow: 0 0 0 3px rgba(227, 35, 34, 0.1);
         }
@@ -933,16 +936,16 @@
                 </div>
             </div>
 
-            <!-- 2. Cotizador de Envíos Envíopack (Domicilio / Sucursal de Correo) -->
+            <!-- 2. Cotizador de Envíos Correo Argentino / Correo -->
             <div style="background: #fafafa; border: 1px solid var(--card-border); border-radius: 12px; padding: 18px; margin-bottom: 20px;">
                 <h4 style="font-size: 0.95rem; font-weight: 600; margin-bottom: 8px; color: var(--dark);">
-                    <i class="fa-solid fa-truck" style="color: #007ebb;"></i> ¿Preferís envío por correo (Andreani / Envíopack)?
+                    <i class="fa-solid fa-truck" style="color: #007ebb;"></i> ¿Preferís envío por Correo Argentino?
                 </h4>
                 <p style="font-size: 0.85rem; color: #666; margin-bottom: 12px;">
-                    Ingresá tu código postal para cotizar envío a domicilio o retiro en sucursal del correo:
+                    Ingresá tu código postal para calcular el costo de envío a domicilio con Correo Argentino:
                 </p>
 
-                <form method="GET" action="{% url 'carrito' %}" class="shipping-form" style="margin-bottom: 0;">
+                <form method="GET" action="{% url 'carrito' %}" id="form-cotizar-envio" class="shipping-form" style="margin-bottom: 0;">
                     <div class="shipping-input-group">
                         <input 
                             type="text" 
@@ -952,10 +955,13 @@
                             value="{{ codigo_postal|default:'' }}" 
                         >
                     </div>
-                    <button type="submit" class="btn-cotizar">
-                        <i class="fa-solid fa-calculator"></i> Cotizar Envío
+                    <button type="button" id="btn-calcular-envio" class="btn-cotizar">
+                        <i class="fa-solid fa-calculator"></i> Calcular Envío
                     </button>
                 </form>
+
+                <!-- Resultado dinámico AJAX de Correo Argentino -->
+                <div id="cotizacion-correo-resultado" style="display: none; margin-top: 15px;"></div>
 
                 {% if codigo_postal %}
                     <div class="shipping-options" id="shipping-options-section" style="margin-top: 15px;">
@@ -1040,6 +1046,8 @@
                 <input type="hidden" name="costo_envio" id="form-costo-envio" value="{% if costo_envio %}{{ costo_envio|unlocalize }}{% else %}0{% endif %}">
                 <input type="hidden" name="envio_nombre" id="form-envio-nombre" value="{{ envio_nombre|default:'Retiro por el local' }}">
                 <input type="hidden" name="envio_modalidad" id="form-envio-modalidad" value="{% if envio_modalidad %}{{ envio_modalidad }}{% else %}LOCAL{% endif %}">
+                <input type="hidden" name="tipo_entrega" id="form-tipo-entrega" value="">
+                <input type="hidden" name="metodo_envio" id="form-metodo-envio" value="{% if costo_envio and costo_envio > 0 %}correo_argentino{% else %}retiro_local{% endif %}">
 
                 <div class="checkout-form-container">
                     <!-- SECCIÓN 1: DATOS DE CONTACTO -->
@@ -1091,6 +1099,52 @@
                             <span>2. Dirección de Entrega</span>
                             <span id="badge-modalidad" class="badge-modalidad badge-sucursal">Retiro por el local (Dirección no requerida)</span>
                         </div>
+                    </div>
+
+                    <!-- Selector de Sucursal de Correo Argentino (visible cuando tipo_entrega == 'S') -->
+                    <div id="selector-sucursal-container" style="display: none; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 12px; padding: 16px; margin-bottom: 18px;">
+                        <div style="font-size: 0.92rem; font-weight: 700; color: #0369a1; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-building-columns"></i>
+                            <span>Elegí la Sucursal de Correo Argentino para retirar tu pedido</span>
+                        </div>
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label for="checkout-provincia">Provincia <span class="req">*</span></label>
+                                <select name="provincia_codigo" id="checkout-provincia">
+                                    <option value="M" selected>Mendoza</option>
+                                    <option value="C">Ciudad Autónoma de Buenos Aires (CABA)</option>
+                                    <option value="B">Buenos Aires</option>
+                                    <option value="A">Salta</option>
+                                    <option value="D">San Luis</option>
+                                    <option value="E">Entre Ríos</option>
+                                    <option value="F">La Rioja</option>
+                                    <option value="G">Santiago del Estero</option>
+                                    <option value="H">Chaco</option>
+                                    <option value="J">San Juan</option>
+                                    <option value="K">Catamarca</option>
+                                    <option value="L">La Pampa</option>
+                                    <option value="N">Misiones</option>
+                                    <option value="P">Formosa</option>
+                                    <option value="Q">Neuquén</option>
+                                    <option value="R">Río Negro</option>
+                                    <option value="S">Santa Fe</option>
+                                    <option value="T">Tucumán</option>
+                                    <option value="U">Chubut</option>
+                                    <option value="V">Tierra del Fuego</option>
+                                    <option value="W">Corrientes</option>
+                                    <option value="X">Córdoba</option>
+                                    <option value="Y">Jujuy</option>
+                                    <option value="Z">Santa Cruz</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="checkout-sucursal">Sucursal habilitada para retiro <span class="req">*</span></label>
+                                <select name="sucursal_codigo" id="checkout-sucursal">
+                                    <option value="">Seleccioná una sucursal...</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="sucursales-status-msg" style="font-size: 0.82rem; color: #0369a1; margin-top: 8px;"></div>
                     </div>
 
                     <div class="form-grid-3">
@@ -1209,29 +1263,111 @@
         const formCosto = document.getElementById("form-costo-envio");
         const formNombre = document.getElementById("form-envio-nombre");
         const formModalidad = document.getElementById("form-envio-modalidad");
+        const formTipoEntrega = document.getElementById("form-tipo-entrega");
+        const formMetodoEnvio = document.getElementById("form-metodo-envio");
         const badgeModalidad = document.getElementById("badge-modalidad");
         const addressInputs = document.querySelectorAll(".req-address-input");
         const addressStars = document.querySelectorAll(".req-address");
+        const selectorSucursalContainer = document.getElementById("selector-sucursal-container");
+        const selectProvincia = document.getElementById("checkout-provincia");
+        const selectSucursal = document.getElementById("checkout-sucursal");
+        const sucursalesStatusMsg = document.getElementById("sucursales-status-msg");
         const checkoutForm = document.getElementById("checkout-form");
+        const btnCalcularEnvio = document.getElementById("btn-calcular-envio");
+        const formCotizarEnvio = document.getElementById("form-cotizar-envio");
+        const cotizacionResultado = document.getElementById("cotizacion-correo-resultado");
+
+        function cargarSucursalesCorreo(provinciaCode) {
+            if (!selectSucursal || !provinciaCode) return;
+            selectSucursal.innerHTML = '<option value="">Cargando sucursales...</option>';
+            selectSucursal.disabled = true;
+            if (sucursalesStatusMsg) {
+                sucursalesStatusMsg.textContent = "Consultando sucursales activas en Correo Argentino...";
+            }
+
+            const urlSuc = `{% url 'api_sucursales_correo' %}?provincia=${encodeURIComponent(provinciaCode)}`;
+            fetch(urlSuc, {
+                headers: {
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json"
+                }
+            })
+            .then(res => res.json())
+            .then(data => {
+                selectSucursal.disabled = false;
+                if ((data.status === "ok" || data.exito) && Array.isArray(data.sucursales)) {
+                    if (data.sucursales.length === 0) {
+                        selectSucursal.innerHTML = '<option value="">Sin sucursales de retiro en esta provincia</option>';
+                        if (sucursalesStatusMsg) {
+                            sucursalesStatusMsg.textContent = "No se encontraron sucursales con retiro habilitado para la provincia seleccionada.";
+                        }
+                        return;
+                    }
+                    let optsHtml = '<option value="">Seleccioná una sucursal...</option>';
+                    data.sucursales.forEach((suc, idx) => {
+                        const dirTxt = suc.address ? ` — ${suc.address}` : "";
+                        const selAttr = idx === 0 ? "selected" : "";
+                        optsHtml += `<option value="${suc.code}" data-name="${suc.name}" ${selAttr}>${suc.name}${dirTxt}</option>`;
+                    });
+                    selectSucursal.innerHTML = optsHtml;
+                    if (sucursalesStatusMsg) {
+                        const notaSim = data.modo === "simulado" ? " (modo estimado)" : "";
+                        sucursalesStatusMsg.textContent = `${data.sucursales.length} sucursal(es) habilitada(s) para retiro${notaSim}.`;
+                    }
+                } else {
+                    selectSucursal.innerHTML = '<option value="">Error al cargar sucursales</option>';
+                    if (sucursalesStatusMsg) {
+                        sucursalesStatusMsg.textContent = data.message || "No se pudieron obtener las sucursales.";
+                    }
+                }
+            })
+            .catch(err => {
+                console.error("Error consultando sucursales MiCorreo:", err);
+                selectSucursal.disabled = false;
+                selectSucursal.innerHTML = '<option value="">Error de conexión</option>';
+                if (sucursalesStatusMsg) {
+                    sucursalesStatusMsg.textContent = "Error de conexión al consultar sucursales.";
+                }
+            });
+        }
+
+        if (selectProvincia) {
+            selectProvincia.addEventListener("change", function () {
+                if (formModalidad && (formModalidad.value === "S" || formModalidad.value === "s")) {
+                    cargarSucursalesCorreo(this.value);
+                }
+            });
+        }
 
         function aplicarModalidadEnvio(modalidad) {
             const esRetiroLocal = (modalidad === "LOCAL" || modalidad === "local" || modalidad === "L");
             const esSucursal = (modalidad === "S" || modalidad === "s");
 
             if (formModalidad) formModalidad.value = esRetiroLocal ? "LOCAL" : (esSucursal ? "S" : "D");
+            if (formTipoEntrega) formTipoEntrega.value = esRetiroLocal ? "" : (esSucursal ? "S" : "D");
 
             if (esRetiroLocal) {
                 if (badgeModalidad) {
                     badgeModalidad.textContent = "Retiro por el local (Dirección no requerida)";
                     badgeModalidad.className = "badge-modalidad badge-sucursal";
                 }
+                if (selectorSucursalContainer) selectorSucursalContainer.style.display = "none";
+                if (selectSucursal) selectSucursal.required = false;
                 addressInputs.forEach(inp => inp.required = false);
                 addressStars.forEach(st => st.style.display = "none");
             } else if (esSucursal) {
                 if (badgeModalidad) {
-                    badgeModalidad.textContent = "Retiro en Sucursal (Dirección opcional)";
+                    badgeModalidad.textContent = "Retiro en Sucursal Correo Argentino (Dirección domiciliaria opcional)";
                     badgeModalidad.className = "badge-modalidad badge-sucursal";
                 }
+                if (selectorSucursalContainer) {
+                    const estabaOculto = selectorSucursalContainer.style.display === "none";
+                    selectorSucursalContainer.style.display = "block";
+                    if (selectSucursal && (estabaOculto || selectSucursal.options.length <= 1)) {
+                        cargarSucursalesCorreo(selectProvincia ? selectProvincia.value : "M");
+                    }
+                }
+                if (selectSucursal) selectSucursal.required = true;
                 addressInputs.forEach(inp => inp.required = false);
                 addressStars.forEach(st => st.style.display = "none");
             } else {
@@ -1239,6 +1375,8 @@
                     badgeModalidad.textContent = "Envío a Domicilio (Obligatorio)";
                     badgeModalidad.className = "badge-modalidad badge-domicilio";
                 }
+                if (selectorSucursalContainer) selectorSucursalContainer.style.display = "none";
+                if (selectSucursal) selectSucursal.required = false;
                 addressInputs.forEach(inp => inp.required = true);
                 addressStars.forEach(st => st.style.display = "inline");
             }
@@ -1270,6 +1408,9 @@
             // Actualizar campos ocultos del formulario
             if (formCosto) formCosto.value = costoEnvio.toString();
             if (formNombre) formNombre.value = carrierNombre;
+            if (formMetodoEnvio) {
+                formMetodoEnvio.value = (modalidad === "LOCAL" && costoEnvio === 0) ? "retiro_local" : "correo_argentino";
+            }
             if (formCp && codigoPostalInput && codigoPostalInput.value) {
                 formCp.value = codigoPostalInput.value.trim();
             }
@@ -1353,6 +1494,127 @@
             });
         }
         vincularEventosEnvio();
+
+        // Cotización asíncrona con Correo Argentino mediante Fetch a api_cotizar_envio
+        function cotizarConCorreoArgentino(e) {
+            if (e) e.preventDefault();
+            if (!codigoPostalInput) return;
+
+            const cp = codigoPostalInput.value.trim();
+            if (!cp) {
+                alert("Por favor, ingresá tu Código Postal para calcular el envío.");
+                codigoPostalInput.focus();
+                return;
+            }
+
+            if (btnCalcularEnvio) {
+                btnCalcularEnvio.disabled = true;
+                btnCalcularEnvio.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Calculando...';
+            }
+
+            const urlCotizar = `{% url 'api_cotizar_envio' %}?codigo_postal=${encodeURIComponent(cp)}`;
+
+            fetch(urlCotizar, {
+                method: "GET",
+                headers: {
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json"
+                }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (btnCalcularEnvio) {
+                    btnCalcularEnvio.disabled = false;
+                    btnCalcularEnvio.innerHTML = '<i class="fa-solid fa-calculator"></i> Calcular Envío';
+                }
+
+                if (data.status === "ok" || data.exito) {
+                    if (data.provincia_sugerida && selectProvincia) {
+                        selectProvincia.value = data.provincia_sugerida;
+                    }
+
+                    const listaTarifas = Array.isArray(data.rates) && data.rates.length > 0
+                        ? data.rates
+                        : [{
+                            deliveredType: "D",
+                            productName: data.servicio || "Correo Argentino a Domicilio",
+                            price: parseMonto(data.costo_envio !== undefined ? data.costo_envio : data.costo),
+                            demora_estimada: data.demora_estimada || "3 a 6 días hábiles"
+                        }];
+
+                    const etiquetaSimulado = data.modo === "simulado"
+                        ? '<span class="badge-modalidad" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;">Tarifa estimada</span>'
+                        : "";
+
+                    if (cotizacionResultado) {
+                        cotizacionResultado.style.display = "block";
+                        const cardsHtml = listaTarifas.map((rate, idx) => {
+                            const mod = (rate.deliveredType || rate.modalidad || "D").toUpperCase();
+                            const esSuc = mod === "S";
+                            const precioNum = parseMonto(rate.price !== undefined ? rate.price : rate.costo);
+                            const nombreSrv = rate.productName || (esSuc ? "Correo Argentino a Sucursal" : "Correo Argentino a Domicilio");
+                            const demoraTxt = rate.demora_estimada || "3 a 6 días hábiles";
+                            const checkedAttr = idx === 0 ? "checked" : "";
+                            const selectedCls = idx === 0 ? "selected" : "";
+                            const iconoCls = esSuc ? "fa-building" : "fa-truck-fast";
+                            const badgeCls = esSuc ? "badge-sucursal" : "badge-domicilio";
+                            const modTexto = esSuc ? "Retiro en Sucursal Correo Argentino" : "Envío a Domicilio";
+
+                            return `
+                                <label class="option-item ${selectedCls}" data-price="${precioNum}" data-carrier="${nombreSrv}" data-modalidad="${mod}">
+                                    <div class="option-item-left">
+                                        <input type="radio" name="opcion_envio" class="shipping-radio" value="${precioNum}" data-price="${precioNum}" data-carrier="${nombreSrv}" data-modalidad="${mod}" ${checkedAttr}>
+                                        <div>
+                                            <div class="option-carrier">
+                                                <i class="fa-solid ${iconoCls}" style="color: #007ebb;"></i>
+                                                <strong>${nombreSrv}</strong>
+                                                <span class="badge-modalidad ${badgeCls}">CP ${cp}</span>
+                                                ${etiquetaSimulado}
+                                            </div>
+                                            <div class="option-detail">
+                                                ${modTexto} - Demora estimada: ${demoraTxt}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="option-price" data-price="${precioNum}">
+                                        ${formatearPesos(precioNum)}
+                                    </div>
+                                </label>
+                            `;
+                        }).join("");
+
+                        cotizacionResultado.innerHTML = `<div class="shipping-options-list">${cardsHtml}</div>`;
+                    }
+
+                    vincularEventosEnvio();
+
+                    const nuevaCard = cotizacionResultado ? cotizacionResultado.querySelector(".option-item.selected") || cotizacionResultado.querySelector(".option-item") : null;
+                    const nuevoRadio = nuevaCard ? nuevaCard.querySelector(".shipping-radio") : null;
+
+                    if (nuevaCard) {
+                        actualizarOpcionEnvio(nuevaCard, nuevoRadio);
+                    }
+                    if (formCp) formCp.value = cp;
+                    if (formMetodoEnvio) formMetodoEnvio.value = "correo_argentino";
+                } else {
+                    alert(data.message || "No se pudo calcular el envío para el código postal ingresado.");
+                }
+            })
+            .catch(err => {
+                console.error("Error al cotizar envío con Correo Argentino:", err);
+                if (btnCalcularEnvio) {
+                    btnCalcularEnvio.disabled = false;
+                    btnCalcularEnvio.innerHTML = '<i class="fa-solid fa-calculator"></i> Calcular Envío';
+                }
+            });
+        }
+
+        if (btnCalcularEnvio) {
+            btnCalcularEnvio.addEventListener("click", cotizarConCorreoArgentino);
+        }
+        if (formCotizarEnvio) {
+            formCotizarEnvio.addEventListener("submit", cotizarConCorreoArgentino);
+        }
 
         // Configuración inicial de modalidad según la opción seleccionada
         const opcionInicial = document.querySelector(".option-item.selected");
