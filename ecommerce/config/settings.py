@@ -47,6 +47,8 @@ SESSION_COOKIE_SECURE = not DEBUG
 
 # Hosts permitidos (dominio de producción en PythonAnywhere y desarrollo)
 ALLOWED_HOSTS = [
+    'fotografiavitale.com.ar',
+    'www.fotografiavitale.com.ar',
     'fotografiavitale.pythonanywhere.com',
     '.pythonanywhere.com',
     'localhost',
@@ -57,8 +59,10 @@ for _host in _env_list("DJANGO_ALLOWED_HOSTS"):
     if _host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(_host)
 
-# Orígenes confiables para CSRF en producción (login, registro, carrito y Mercado Pago)
+# Orígenes confiables para CSRF en producción (login, registro, carrito y pasarelas de pago)
 CSRF_TRUSTED_ORIGINS = [
+    'https://fotografiavitale.com.ar',
+    'https://www.fotografiavitale.com.ar',
     'https://fotografiavitale.pythonanywhere.com',
     'https://*.pythonanywhere.com',
     'http://localhost:8000',
@@ -195,6 +199,24 @@ MONEDA = "ARS"
 MERCADOPAGO_PUBLIC_KEY = os.environ.get("MERCADOPAGO_PUBLIC_KEY", "")
 MERCADOPAGO_ACCESS_TOKEN = os.environ.get("MERCADOPAGO_ACCESS_TOKEN", "")
 MERCADOPAGO_WEBHOOK_SECRET = os.environ.get("MERCADOPAGO_WEBHOOK_SECRET", "")
+
+
+# ---------------------------------------------------------------------------
+# GOcuotas (API Redirect V1 - Débito en cuotas)
+# ---------------------------------------------------------------------------
+GOCUOTAS_ENV = os.getenv("GOCUOTAS_ENV", "sandbox").strip().lower() or "sandbox"
+GOCUOTAS_EMAIL = os.getenv("GOCUOTAS_EMAIL", "").strip()
+GOCUOTAS_SANDBOX_API_KEY = os.getenv("GOCUOTAS_SANDBOX_API_KEY", "").strip()
+GOCUOTAS_PROD_API_KEY = os.getenv("GOCUOTAS_PROD_API_KEY", "").strip()
+
+GOCUOTAS_URLS = {
+    "sandbox": "https://sandbox.gocuotas.com/api_redirect/v1",
+    "prod": "https://www.gocuotas.com/api_redirect/v1",
+}
+GOCUOTAS_BASE_URL = GOCUOTAS_URLS.get(GOCUOTAS_ENV, GOCUOTAS_URLS["sandbox"])
+GOCUOTAS_API_KEY = (
+    GOCUOTAS_PROD_API_KEY if GOCUOTAS_ENV == "prod" else GOCUOTAS_SANDBOX_API_KEY
+)
 
 
 # ---------------------------------------------------------------------------

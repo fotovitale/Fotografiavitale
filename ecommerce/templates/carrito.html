@@ -36,6 +36,7 @@
             --light: #fff5d1;
             --whatsapp: #25d366;
             --mercadopago: #009ee3;
+            --gocuotas: #ee2a7b;
             --gray-bg: #f8f9fa;
             --card-border: #e9ecef;
         }
@@ -658,6 +659,163 @@
             box-shadow: 0 8px 25px rgba(0, 158, 227, 0.45);
         }
 
+        .btn-mercadopago-principal.btn-gocuotas-mode {
+            background: linear-gradient(135deg, #ee2a7b 0%, #c2185b 100%);
+            box-shadow: 0 6px 20px rgba(238, 42, 123, 0.35);
+        }
+
+        .btn-mercadopago-principal.btn-gocuotas-mode:hover {
+            box-shadow: 0 8px 25px rgba(238, 42, 123, 0.48);
+        }
+
+        .btn-mercadopago-principal.btn-transferencia-mode {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            box-shadow: 0 6px 20px rgba(15, 23, 42, 0.28);
+        }
+
+        /* Tarjetas seleccionables de Medios de Pago */
+        .payment-methods-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 14px;
+        }
+
+        .payment-card {
+            background: #ffffff;
+            border: 2px solid var(--card-border);
+            border-radius: 14px;
+            padding: 16px 18px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            user-select: none;
+        }
+
+        .payment-card:hover {
+            border-color: #cbd5e1;
+            background: #fcfcfd;
+            transform: translateX(3px);
+        }
+
+        .payment-card.selected-mp {
+            border-color: var(--mercadopago);
+            background: #f0f9ff;
+            box-shadow: 0 4px 16px rgba(0, 158, 227, 0.14);
+        }
+
+        .payment-card.selected-gocuotas {
+            border-color: var(--gocuotas);
+            background: #fdf2f8;
+            box-shadow: 0 4px 16px rgba(238, 42, 123, 0.14);
+        }
+
+        .payment-card.selected-transferencia {
+            border-color: #334155;
+            background: #f8fafc;
+            box-shadow: 0 4px 16px rgba(51, 65, 85, 0.1);
+        }
+
+        .payment-card-left {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            flex: 1;
+        }
+
+        .payment-radio {
+            width: 20px;
+            height: 20px;
+            margin-top: 3px;
+            cursor: pointer;
+            accent-color: var(--primary);
+            flex-shrink: 0;
+        }
+
+        .payment-brand-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            font-weight: 800;
+            flex-shrink: 0;
+        }
+
+        .icon-mp {
+            background: #e0f2fe;
+            color: #0284c7;
+        }
+
+        .icon-gocuotas {
+            background: linear-gradient(135deg, #ee2a7b 0%, #ff5e9c 100%);
+            color: #ffffff;
+            font-size: 0.92rem;
+            letter-spacing: -0.5px;
+        }
+
+        .icon-transfer {
+            background: #f1f5f9;
+            color: #334155;
+        }
+
+        .payment-title-row {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .payment-title {
+            font-weight: 700;
+            font-size: 1.02rem;
+            color: var(--dark);
+        }
+
+        .payment-desc {
+            font-size: 0.85rem;
+            color: #64748b;
+            margin-top: 3px;
+            line-height: 1.4;
+        }
+
+        .badge-gocuotas-promo {
+            background: linear-gradient(135deg, #ee2a7b 0%, #d81b60 100%);
+            color: #ffffff;
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 20px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            box-shadow: 0 2px 8px rgba(238, 42, 123, 0.28);
+        }
+
+        .gocuotas-live-box {
+            margin-top: 8px;
+            background: #ffffff;
+            border: 1px dashed #f472b6;
+            border-radius: 9px;
+            padding: 8px 12px;
+            font-size: 0.86rem;
+            color: #9d174d;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            flex-wrap: wrap;
+        }
+
+        .gocuotas-live-box strong {
+            color: #be185d;
+            font-size: 0.96rem;
+        }
+
         .btn-mercadopago-principal.btn-mp-disabled {
             background: #95a5a6;
             cursor: not-allowed;
@@ -1168,6 +1326,98 @@
                             <input type="text" name="localidad" id="checkout-localidad" class="req-address-input" placeholder="Ej: San Martín, Mendoza">
                         </div>
                     </div>
+
+                    <!-- SECCIÓN 3: MEDIO DE PAGO -->
+                    <div class="section-header" style="margin-top: 32px;">
+                        <div class="section-header-title">
+                            <i class="fa-solid fa-wallet"></i>
+                            <span>3. Medio de Pago</span>
+                        </div>
+                    </div>
+
+                    <div class="payment-methods-grid" id="payment-methods-grid">
+                        <!-- Opción 1: Mercado Pago -->
+                        <label class="payment-card selected-mp" data-payment="mercadopago" for="pay-mercadopago">
+                            <div class="payment-card-left">
+                                <input
+                                    type="radio"
+                                    name="metodo_pago"
+                                    id="pay-mercadopago"
+                                    class="payment-radio"
+                                    value="mercadopago"
+                                    checked
+                                >
+                                <div class="payment-brand-icon icon-mp">
+                                    <i class="fa-solid fa-handshake-simple"></i>
+                                </div>
+                                <div>
+                                    <div class="payment-title-row">
+                                        <span class="payment-title">Mercado Pago</span>
+                                        <span class="badge-modalidad badge-domicilio" style="margin-left: 0;">Checkout Pro</span>
+                                    </div>
+                                    <div class="payment-desc">
+                                        Tarjetas de crédito, débito, dinero en cuenta y todos los medios habilitados en Mercado Pago.
+                                    </div>
+                                </div>
+                            </div>
+                        </label>
+
+                        <!-- Opción 2: GOcuotas (Débito en cuotas) -->
+                        <label class="payment-card" data-payment="gocuotas" for="pay-gocuotas">
+                            <div class="payment-card-left">
+                                <input
+                                    type="radio"
+                                    name="metodo_pago"
+                                    id="pay-gocuotas"
+                                    class="payment-radio"
+                                    value="gocuotas"
+                                >
+                                <div class="payment-brand-icon icon-gocuotas">
+                                    GO
+                                </div>
+                                <div style="flex: 1;">
+                                    <div class="payment-title-row">
+                                        <span class="payment-title">GOcuotas</span>
+                                        <span class="badge-gocuotas-promo">
+                                            <i class="fa-solid fa-bolt"></i> Hasta 4 cuotas sin interés con débito
+                                        </span>
+                                    </div>
+                                    <div class="payment-desc">
+                                        Pagá en cuotas usando únicamente tu <strong>tarjeta de débito</strong>, con acreditación inmediata.
+                                    </div>
+                                    <div class="gocuotas-live-box" id="gocuotas-live-box">
+                                        <i class="fa-regular fa-calendar-check"></i>
+                                        <span>4 cuotas estimadas de <strong id="gocuotas-cuota-monto">${{ cuota_gocuotas|default:total_con_envio|floatformat:0 }}</strong> sin interés</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </label>
+
+                        <!-- Opción 3: Transferencia / Efectivo en local -->
+                        <label class="payment-card" data-payment="transferencia" for="pay-transferencia">
+                            <div class="payment-card-left">
+                                <input
+                                    type="radio"
+                                    name="metodo_pago"
+                                    id="pay-transferencia"
+                                    class="payment-radio"
+                                    value="transferencia"
+                                >
+                                <div class="payment-brand-icon icon-transfer">
+                                    <i class="fa-solid fa-building-columns"></i>
+                                </div>
+                                <div>
+                                    <div class="payment-title-row">
+                                        <span class="payment-title">Transferencia bancaria / Efectivo en local</span>
+                                        <span class="badge-modalidad badge-sucursal" style="margin-left: 0;">Sin recargo</span>
+                                    </div>
+                                    <div class="payment-desc">
+                                        Confirmá tu pedido ahora y coordiná la transferencia o el pago en efectivo al retirar en San Martín, Mendoza.
+                                    </div>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
                 </div>
 
                 <!-- RESUMEN DE TOTALES -->
@@ -1255,9 +1505,72 @@
         const envioCostoEl = document.getElementById("resumen-envio-costo");
         const envioNombreEl = document.getElementById("resumen-envio-nombre");
         const totalFinalEl = document.getElementById("resumen-total-final");
+        const gocuotasCuotaEl = document.getElementById("gocuotas-cuota-monto");
+        const paymentCards = document.querySelectorAll(".payment-card");
+        const paymentRadios = document.querySelectorAll(".payment-radio");
         const btnMpCheckout = document.getElementById("btn-mp-checkout");
         const btnWhatsapp = document.getElementById("btn-whatsapp-checkout") || document.querySelector(".btn-whatsapp-secundario");
         const codigoPostalInput = document.getElementById("codigo_postal");
+
+        function obtenerTotalActual() {
+            const costoActual = formCosto ? parseMonto(formCosto.value) : 0;
+            return subtotal + costoActual;
+        }
+
+        function actualizarCuotaGoCuotas(totalMonto) {
+            if (!gocuotasCuotaEl) return;
+            const totalBase = (typeof totalMonto === "number" && !isNaN(totalMonto)) ? totalMonto : obtenerTotalActual();
+            const valorCuota = Math.round(totalBase / 4);
+            gocuotasCuotaEl.textContent = formatearPesos(valorCuota);
+        }
+
+        function obtenerMedioPagoSeleccionado() {
+            const seleccionado = document.querySelector('input[name="metodo_pago"]:checked');
+            return seleccionado ? seleccionado.value : "mercadopago";
+        }
+
+        function renderizarBotonPrincipalSegunMedio(metodo) {
+            if (!btnMpCheckout) return;
+            btnMpCheckout.classList.remove("btn-gocuotas-mode", "btn-transferencia-mode");
+            if (metodo === "gocuotas") {
+                btnMpCheckout.classList.add("btn-gocuotas-mode");
+                btnMpCheckout.innerHTML = '<i class="fa-solid fa-credit-card"></i> Pagar con GOcuotas';
+            } else if (metodo === "transferencia") {
+                btnMpCheckout.classList.add("btn-transferencia-mode");
+                btnMpCheckout.innerHTML = '<i class="fa-solid fa-building-columns"></i> Confirmar Pedido (Transferencia / Local)';
+            } else {
+                btnMpCheckout.innerHTML = '<i class="fa-regular fa-credit-card"></i> Finalizar Compra con Mercado Pago';
+            }
+        }
+
+        function actualizarSeleccionMedioPago(metodo) {
+            paymentCards.forEach(card => {
+                card.classList.remove("selected-mp", "selected-gocuotas", "selected-transferencia");
+                const cardMetodo = card.getAttribute("data-payment");
+                if (cardMetodo === metodo) {
+                    if (metodo === "gocuotas") card.classList.add("selected-gocuotas");
+                    else if (metodo === "transferencia") card.classList.add("selected-transferencia");
+                    else card.classList.add("selected-mp");
+                }
+            });
+            renderizarBotonPrincipalSegunMedio(metodo);
+        }
+
+        paymentRadios.forEach(radio => {
+            radio.addEventListener("change", function () {
+                actualizarSeleccionMedioPago(this.value);
+            });
+        });
+
+        paymentCards.forEach(card => {
+            card.addEventListener("click", function () {
+                const radio = this.querySelector(".payment-radio");
+                if (radio) {
+                    radio.checked = true;
+                    actualizarSeleccionMedioPago(radio.value);
+                }
+            });
+        });
 
         const formCp = document.getElementById("form-codigo-postal");
         const formCosto = document.getElementById("form-costo-envio");
@@ -1441,6 +1754,7 @@
                     totalFinalEl.style.transform = "scale(1)";
                 }, 180);
             }
+            actualizarCuotaGoCuotas(nuevoTotal);
 
             // 5. Envío al backend mediante fetch para sincronizar WhatsApp (si hay CP)
             const cpVal = codigoPostalInput ? codigoPostalInput.value.trim() : "";
@@ -1624,13 +1938,15 @@
         } else {
             aplicarModalidadEnvio("LOCAL");
         }
+        actualizarCuotaGoCuotas(obtenerTotalActual());
+        actualizarSeleccionMedioPago(obtenerMedioPagoSeleccionado());
 
         // Recuperar estado del botón si el usuario regresa con el historial del navegador (Back button / BFCache)
         window.addEventListener("pageshow", function (event) {
             if (event.persisted || (btnMpCheckout && btnMpCheckout.disabled)) {
                 if (btnMpCheckout) {
                     btnMpCheckout.disabled = false;
-                    btnMpCheckout.innerHTML = '<i class="fa-regular fa-credit-card"></i> Finalizar Compra con Mercado Pago';
+                    renderizarBotonPrincipalSegunMedio(obtenerMedioPagoSeleccionado());
                 }
             }
         });
@@ -1645,10 +1961,15 @@
                     formCp.value = codigoPostalInput.value.trim();
                 }
 
+                const medioElegido = obtenerMedioPagoSeleccionado();
+
                 // Estado de carga en el botón
                 if (btnMpCheckout) {
                     btnMpCheckout.disabled = true;
-                    btnMpCheckout.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Procesando pedido y pago...';
+                    const etiquetaCarga = medioElegido === "gocuotas"
+                        ? "Conectando con GOcuotas..."
+                        : (medioElegido === "transferencia" ? "Registrando tu pedido..." : "Procesando pedido y pago...");
+                    btnMpCheckout.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${etiquetaCarga}`;
                 }
 
                 const formData = new FormData(checkoutForm);
@@ -1663,14 +1984,14 @@
                 })
                 .then(res => res.json())
                 .then(data => {
-                    if (data.status === "ok" && data.init_point) {
-                        // Redirigir directamente a Mercado Pago
-                        window.location.href = data.init_point;
+                    const urlDestino = data.checkout_url || data.init_point;
+                    if (data.status === "ok" && urlDestino) {
+                        window.location.href = urlDestino;
                     } else {
                         alert(data.message || "Error al procesar el pedido. Por favor revisá los datos ingresados.");
                         if (btnMpCheckout) {
                             btnMpCheckout.disabled = false;
-                            btnMpCheckout.innerHTML = '<i class="fa-regular fa-credit-card"></i> Finalizar Compra con Mercado Pago';
+                            renderizarBotonPrincipalSegunMedio(obtenerMedioPagoSeleccionado());
                         }
                     }
                 })

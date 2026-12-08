@@ -860,6 +860,381 @@ class MiCorreoIntegrationTests(TestCase):
         self.assertFalse(pedido_pendiente.envio_importado_micorreo)
 
 
+class GoCuotasIntegrationTests(TestCase):
+    """Suite unitaria completa para GOcuotas API Redirect V1 (servicio, checkout, webhook idempotente y UI)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.cat = Categoria.objects.get(slug="fotografia")
+        cls.producto = Producto.objects.create(
+            nombre="Cámara Instantánea Mini",
+            categoria=cls.cat,
+            precio=Decimal("20000.00"),
+            stock=10,
+            peso_gramos=450,
+            alto_cm=12,
+            ancho_cm=15,
+            largo_cm=15,
+            activo=True,
+        )
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def _mock_http(self, status_code=200, json_data=None, text=""):
+        from unittest.mock import MagicMock
+
+        resp = MagicMock()
+        resp.status_code = status_code
+        resp.json.return_value = json_data if json_data is not None else {}
+        resp.text = text or (str(json_data) if json_data is not None else "")
+        return resp
+
+    def test_seleccion_entorno_sandbox_y_prod(self):
+        from django.test import override_settings
+        from services.gocuotas import GoCuotasService
+
+        with override_settings(
+            GOCUOTAS_ENV="sandbox",
+            GOCUOTAS_EMAIL="sucursal@vitale.com",
+            GOCUOTAS_SANDBOX_API_KEY="sb_secret_key",
+            GOCUOTAS_PROD_API_KEY="prod_secret_key",
+        ):
+            srv_sb = GoCuotasService()
+            self.assertEqual(srv_sb.base_url, "https://sandbox.gocuotas.com/api_redirect/v1")
+            self.assertEqual(srv_sb.api_key, "sb_secret_key")
+            self.assertTrue(srv_sb.tiene_credenciales)
+
+        with override_settings(
+            GOCUOTAS_ENV="prod",
+            GOCUOTAS_EMAIL="sucursal@vitale.com",
+            GOCUOTAS_SANDBOX_API_KEY="sb_secret_key",
+            GOCUOTAS_PROD_API_KEY="prod_secret_key",
+        ):
+            srv_prod = GoCuotasService()
+            self.assertEqual(srv_prod.base_url, "https://www.gocuotas.com/api_redirect/v1")
+            self.assertEqual(srv_prod.api_key, "prod_secret_key")
+            self.assertTrue(srv_prod.tiene_credenciales)
+
+    def test_autenticacion_cache_token_y_renovacion_automatica_en_401(self):
+        from unittest.mock import patch
+        from django.test import override_settings
+        from services.gocuotas import GoCuotasService
+
+        resp_auth_1 = self._mock_http(200, {"token": "bearer-token-inicial"})
+        resp_auth_2 = self._mock_http(200, {"token": "bearer-token-renovado"})
+        resp_401 = self._mock_http(401, {"error": "Unauthorized"}, text="Unauthorized")
+        resp_orden_ok = self._mock_http(
+            200,
+            {"id": 98765, "amount_in_cents": 2400000, "status": "approved", "number_of_installments": 4},
+        )
+
+        with override_settings(
+            GOCUOTAS_ENV="sandbox",
+            GOCUOTAS_EMAIL="ventas@fotografiavitale.com.ar",
+            GOCUOTAS_SANDBOX_API_KEY="api_key_sandbox_123",
+        ):
+            srv = GoCuotasService()
+            with patch(
+                "services.gocuotas.requests.post",
+                side_effect=[resp_auth_1, resp_auth_2],
+            ) as mock_post, patch(
+                "services.gocuotas.requests.request",
+                side_effect=[resp_401, resp_orden_ok],
+            ) as mock_req:
+                # 1. Primera obtención y lectura desde caché
+                t1 = srv.obtener_token()
+                t2 = srv.obtener_token()
+                self.assertEqual(t1, "bearer-token-inicial")
+                self.assertEqual(t2, "bearer-token-inicial")
+                self.assertEqual(mock_post.call_count, 1)
+
+                # 2. Al consultar una orden y recibir 401, debe renovar token y reintentar
+                orden = srv.consultar_orden(98765)
+                self.assertEqual(orden["status"], "approved")
+                self.assertEqual(mock_post.call_count, 2)
+                self.assertEqual(mock_req.call_count, 2)
+                self.assertEqual(
+                    mock_req.call_args_list[0][1]["headers"]["Authorization"],
+                    "Bearer bearer-token-inicial",
+                )
+                self.assertEqual(
+                    mock_req.call_args_list[1][1]["headers"]["Authorization"],
+                    "Bearer bearer-token-renovado",
+                )
+
+    def test_crear_checkout_envia_monto_en_centavos_con_envio_y_guarda_url(self):
+        from unittest.mock import patch
+        from django.test import RequestFactory, override_settings
+        from services.gocuotas import GoCuotasService
+
+        pedido = Pedido.objects.create(
+            nombre="Camila",
+            apellido="Rojas",
+            email="camila@test.com",
+            telefono="+54 9 261 456-7890",
+            metodo_pago=Pedido.MetodoPago.GOCUOTAS,
+            subtotal=Decimal("40000.00"),
+            costo_envio=Decimal("4500.50"),
+            total=Decimal("44500.50"),
+            estado=Pedido.Estado.PENDIENTE,
+        )
+        req = RequestFactory().post("/checkout/")
+
+        resp_auth = self._mock_http(200, {"token": "gc-jwt-token"})
+        resp_checkout = self._mock_http(
+            200,
+            {"url_init": "https://sandbox.gocuotas.com/checkouts/chk_998877"},
+        )
+
+        with override_settings(
+            GOCUOTAS_ENV="sandbox",
+            GOCUOTAS_EMAIL="sucursal@vitale.com",
+            GOCUOTAS_SANDBOX_API_KEY="sb_key",
+        ):
+            srv = GoCuotasService()
+            with patch("services.gocuotas.requests.post", return_value=resp_auth), patch(
+                "services.gocuotas.requests.request", return_value=resp_checkout
+            ) as mock_req:
+                url_pago = srv.crear_checkout(pedido, request=req)
+
+                self.assertEqual(url_pago, "https://sandbox.gocuotas.com/checkouts/chk_998877")
+                pedido.refresh_from_db()
+                self.assertEqual(
+                    pedido.gocuotas_checkout_url,
+                    "https://sandbox.gocuotas.com/checkouts/chk_998877",
+                )
+
+                payload = mock_req.call_args[1]["json"]
+                self.assertEqual(payload["amount_in_cents"], 4450050)
+                self.assertEqual(payload["order_reference_id"], str(pedido.id))
+                self.assertEqual(payload["email"], "camila@test.com")
+                self.assertEqual(payload["phone_number"], 2614567890)
+                self.assertIn("/pago/gocuotas/exitoso/", payload["url_success"])
+                self.assertIn("/pago/gocuotas/fallido/", payload["url_failure"])
+                self.assertIn("/webhooks/gocuotas/", payload["webhook_url"])
+
+    def test_checkout_endpoint_fallback_sin_credenciales_y_exito_con_credenciales(self):
+        from unittest.mock import patch
+        from django.test import override_settings
+        from django.urls import reverse
+
+        session = self.client.session
+        session["carrito"] = {str(self.producto.id): 2}
+        session.save()
+
+        datos_post = {
+            "nombre": "Nicolás",
+            "apellido": "Vega",
+            "email": "nico@test.com",
+            "telefono": "2615559988",
+            "envio_modalidad": "LOCAL",
+            "envio_nombre": "Retiro por el local",
+            "costo_envio": "0",
+            "metodo_pago": "gocuotas",
+        }
+
+        # 1. Sin credenciales en .env -> devuelve 503 controlado sin romper el carrito
+        with override_settings(GOCUOTAS_EMAIL="", GOCUOTAS_SANDBOX_API_KEY=""):
+            resp_disabled = self.client.post(
+                reverse("checkout"),
+                datos_post,
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertEqual(resp_disabled.status_code, 503)
+            self.assertEqual(resp_disabled.json()["status"], "error")
+            # El carrito sigue intacto para que el cliente elija otro medio
+            self.assertEqual(self.client.session.get("carrito"), {str(self.producto.id): 2})
+
+        # 2. Con credenciales activas -> crea pedido pendiente y retorna checkout_url
+        with override_settings(
+            GOCUOTAS_ENV="sandbox",
+            GOCUOTAS_EMAIL="sucursal@vitale.com",
+            GOCUOTAS_SANDBOX_API_KEY="sb_key",
+        ):
+            with patch(
+                "services.gocuotas.GoCuotasService.crear_checkout",
+                return_value="https://sandbox.gocuotas.com/checkouts/orden_555",
+            ):
+                resp_ok = self.client.post(
+                    reverse("checkout"),
+                    datos_post,
+                    HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                )
+                self.assertEqual(resp_ok.status_code, 200)
+                body = resp_ok.json()
+                self.assertEqual(body["status"], "ok")
+                self.assertEqual(body["metodo_pago"], "gocuotas")
+                self.assertEqual(
+                    body["checkout_url"],
+                    "https://sandbox.gocuotas.com/checkouts/orden_555",
+                )
+
+                pedido = Pedido.objects.get(id=body["pedido_id"])
+                self.assertEqual(pedido.metodo_pago, Pedido.MetodoPago.GOCUOTAS)
+                self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
+                self.assertEqual(pedido.total, Decimal("40000.00"))
+
+    def test_webhook_gocuotas_idempotencia_y_validacion_antifraude(self):
+        import json
+        from unittest.mock import patch
+        from django.test import override_settings
+        from django.urls import reverse
+        from .models import Pago
+
+        pedido = Pedido.objects.create(
+            nombre="Sofía",
+            apellido="Castro",
+            email="sofia@test.com",
+            telefono="2613332211",
+            metodo_pago=Pedido.MetodoPago.GOCUOTAS,
+            subtotal=Decimal("40000.00"),
+            costo_envio=Decimal("5000.00"),
+            total=Decimal("45000.00"),
+            estado=Pedido.Estado.PENDIENTE,
+        )
+        ItemPedido.objects.create(
+            pedido=pedido,
+            producto=self.producto,
+            nombre_producto=self.producto.nombre,
+            precio_unitario=self.producto.precio,
+            cantidad=2,
+        )
+
+        stock_inicial = self.producto.stock  # 10
+
+        with override_settings(
+            GOCUOTAS_ENV="sandbox",
+            GOCUOTAS_EMAIL="sucursal@vitale.com",
+            GOCUOTAS_SANDBOX_API_KEY="sb_key",
+        ), patch("pedidos.services.whatsapp.enviar_alerta_venta_whatsapp") as mock_wsp:
+            # Caso A: Antifraude — monto en centavos manipulado (1000 != 4500000)
+            with patch(
+                "services.gocuotas.GoCuotasService.consultar_orden",
+                return_value={"id": 333111, "status": "approved", "amount_in_cents": 1000},
+            ):
+                resp_fraude = self.client.post(
+                    reverse("webhook_gocuotas"),
+                    data=json.dumps(
+                        {"order_id": 333111, "order_reference_id": str(pedido.id), "status": "approved"}
+                    ),
+                    content_type="application/json",
+                )
+                self.assertEqual(resp_fraude.status_code, 400)
+                pedido.refresh_from_db()
+                self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
+
+            # Caso B: Primer webhook válido -> pasa a PAGADO, descuenta stock (10 -> 8) y dispara WhatsApp
+            orden_valida = {
+                "id": 777999,
+                "status": "approved",
+                "amount_in_cents": 4500000,
+                "number_of_installments": 4,
+            }
+            with patch(
+                "services.gocuotas.GoCuotasService.consultar_orden",
+                return_value=orden_valida,
+            ):
+                resp_1 = self.client.post(
+                    reverse("webhook_gocuotas"),
+                    data=json.dumps(
+                        {"order_id": 777999, "order_reference_id": str(pedido.id), "status": "approved"}
+                    ),
+                    content_type="application/json",
+                )
+                self.assertEqual(resp_1.status_code, 200)
+                self.assertTrue(resp_1.json()["idempotent_new_transition"])
+
+                pedido.refresh_from_db()
+                self.producto.refresh_from_db()
+                self.assertEqual(pedido.estado, Pedido.Estado.PAGADO)
+                self.assertEqual(pedido.gocuotas_order_id, "777999")
+                self.assertEqual(self.producto.stock, stock_inicial - 2)
+                self.assertEqual(mock_wsp.call_count, 1)
+                self.assertEqual(Pago.objects.filter(pedido=pedido).count(), 1)
+
+                # Caso C: Segundo webhook duplicado -> 200 OK idempotente (NO descuenta stock ni reenvía alerta)
+                resp_2 = self.client.post(
+                    reverse("webhook_gocuotas"),
+                    data=json.dumps(
+                        {"order_id": 777999, "order_reference_id": str(pedido.id), "status": "approved"}
+                    ),
+                    content_type="application/json",
+                )
+                self.assertEqual(resp_2.status_code, 200)
+                self.assertFalse(resp_2.json()["idempotent_new_transition"])
+
+                self.producto.refresh_from_db()
+                self.assertEqual(self.producto.stock, stock_inicial - 2)
+                self.assertEqual(mock_wsp.call_count, 1)
+                self.assertEqual(Pago.objects.filter(pedido=pedido).count(), 1)
+
+    def test_carrito_ui_gocuotas_cuotas_y_retornos_success_failure(self):
+        from unittest.mock import patch
+        from django.test import override_settings
+        from django.urls import reverse
+
+        # 1. Verificar tarjeta GOcuotas y cálculo de 4 cuotas en carrito.html ($20.000 / 4 = $5.000)
+        session = self.client.session
+        session["carrito"] = {str(self.producto.id): 1}
+        session.save()
+
+        resp_cart = self.client.get(reverse("carrito"))
+        self.assertEqual(resp_cart.status_code, 200)
+        self.assertContains(resp_cart, "GOcuotas")
+        self.assertContains(resp_cart, "Hasta 4 cuotas sin interés con débito")
+        self.assertContains(resp_cart, 'value="gocuotas"')
+        self.assertEqual(resp_cart.context["cuota_gocuotas"], Decimal("5000"))
+
+        # 2. Verificar retorno fallido (url_failure) restaura productos al carrito
+        pedido_fallido = Pedido.objects.create(
+            nombre="Elena",
+            apellido="Ruiz",
+            email="elena@test.com",
+            telefono="2618887766",
+            metodo_pago=Pedido.MetodoPago.GOCUOTAS,
+            subtotal=Decimal("20000.00"),
+            total=Decimal("20000.00"),
+            estado=Pedido.Estado.PENDIENTE,
+        )
+        ItemPedido.objects.create(
+            pedido=pedido_fallido,
+            producto=self.producto,
+            cantidad=1,
+        )
+        session = self.client.session
+        session["carrito"] = {}
+        session.save()
+
+        resp_fail = self.client.get(
+            reverse("gocuotas_retorno_fallido"),
+            {"pedido_id": str(pedido_fallido.id)},
+        )
+        self.assertEqual(resp_fail.status_code, 200)
+        self.assertContains(resp_fail, "El pago no pudo completarse")
+        self.assertEqual(self.client.session.get("carrito"), {str(self.producto.id): 1})
+
+        # 3. Verificar retorno exitoso (url_success) valida contra API antes de marcar PAGADO
+        with override_settings(
+            GOCUOTAS_ENV="sandbox",
+            GOCUOTAS_EMAIL="sucursal@vitale.com",
+            GOCUOTAS_SANDBOX_API_KEY="sb_key",
+        ), patch("pedidos.services.whatsapp.enviar_alerta_venta_whatsapp"), patch(
+            "services.gocuotas.GoCuotasService.buscar_orden_por_referencia",
+            return_value={"id": 445566, "status": "approved", "amount_in_cents": 2000000},
+        ):
+            resp_succ = self.client.get(
+                reverse("gocuotas_retorno_exitoso"),
+                {"pedido_id": str(pedido_fallido.id)},
+            )
+            self.assertEqual(resp_succ.status_code, 200)
+            pedido_fallido.refresh_from_db()
+            self.assertEqual(pedido_fallido.estado, Pedido.Estado.PAGADO)
+            self.assertEqual(pedido_fallido.gocuotas_order_id, "445566")
+
+
 
 
 

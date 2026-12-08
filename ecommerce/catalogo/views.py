@@ -10,6 +10,7 @@ from django.urls import reverse
 from catalogo.enviopack import obtener_cotizacion_enviopack
 from pedidos.models import Pedido
 from pedidos.services.mercadopago import crear_preferencia_mp, credenciales_configuradas
+from services.gocuotas import GoCuotasError, GoCuotasService
 from services.micorreo import (
     PROVINCIAS_MICORREO,
     MiCorreoError,
@@ -428,12 +429,16 @@ def carrito(request):
     lineas_wsp.append(f"Total: ${int(total_con_envio):,}".replace(",", "."))
     mensaje_wsp = "\n".join(lineas_wsp)
 
+    gocuotas_habilitado = GoCuotasService().tiene_credenciales
+    cuota_gocuotas = (total_con_envio / Decimal("4")).quantize(Decimal("1"))
+
     context = {
         "items_carrito": items_carrito,
         "subtotal_productos": subtotal_productos,
         "costo_envio": costo_envio,
         "envio_nombre": envio_nombre,
         "total_con_envio": total_con_envio,
+        "cuota_gocuotas": cuota_gocuotas,
         "codigo_postal": codigo_postal,
         "opciones_envio": opciones_envio,
         "peso_total": peso_total,
@@ -442,6 +447,7 @@ def carrito(request):
         "largo_total": largo_total,
         "mp_preference_url": mp_preference_url,
         "credenciales_mp": credenciales_configuradas(),
+        "credenciales_gocuotas": gocuotas_habilitado,
         "numero_wsp": NUMERO_WSP,
         "mensaje_wsp": mensaje_wsp,
         "total_items_carrito": cantidad_total_articulos,
@@ -454,11 +460,13 @@ def carrito(request):
             "costo_envio": float(costo_envio),
             "envio_nombre": envio_nombre,
             "total_con_envio": float(total_con_envio),
+            "cuota_gocuotas": float(cuota_gocuotas),
             "subtotal_productos": float(subtotal_productos),
             "total_items_carrito": cantidad_total_articulos,
             "nombre_producto": prod_agregado.nombre if prod_agregado else "",
             "mp_preference_url": mp_preference_url,
             "credenciales_mp": credenciales_configuradas(),
+            "credenciales_gocuotas": gocuotas_habilitado,
             "mensaje_wsp": mensaje_wsp,
             "numero_wsp": NUMERO_WSP,
         })
@@ -815,6 +823,11 @@ def checkout(request):
     )
     metodo_envio_param = request.POST.get("metodo_envio", "").strip()
     costo_envio_param = request.POST.get("costo_envio", "")
+    metodo_pago_param = (request.POST.get("metodo_pago") or "").strip().lower()
+    if metodo_pago_param in dict(Pedido.MetodoPago.choices):
+        metodo_pago = metodo_pago_param
+    else:
+        metodo_pago = Pedido.MetodoPago.MERCADOPAGO
 
     # Recuperar datos del envío cotizado en sesión si no se enviaron explícitamente en el POST
     envio_sesion = request.session.get("envio_seleccionado", {})
@@ -915,6 +928,18 @@ def checkout(request):
             return JsonResponse({"status": "error", "message": " ".join(errores), "errores": errores}, status=400)
         return redirect("carrito")
 
+    # Si eligió GOcuotas pero aún no están configuradas las credenciales en .env, devolver mensaje controlado
+    gocuotas_srv = GoCuotasService() if metodo_pago == Pedido.MetodoPago.GOCUOTAS else None
+    if metodo_pago == Pedido.MetodoPago.GOCUOTAS and not gocuotas_srv.tiene_credenciales:
+        msg_gc = (
+            "El pago con GOcuotas no se encuentra habilitado en este momento. "
+            "Por favor seleccioná Mercado Pago o Transferencia / Efectivo."
+        )
+        if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.GET.get("format") == "json":
+            return JsonResponse({"status": "error", "message": msg_gc}, status=503)
+        messages.warning(request, msg_gc)
+        return redirect("carrito")
+
     total_con_envio = subtotal_productos + costo_envio
 
     from pedidos.models import ItemPedido
@@ -941,6 +966,7 @@ def checkout(request):
         localidad=localidad,
         provincia_codigo=provincia_codigo or None,
         codigo_postal=codigo_postal,
+        metodo_pago=metodo_pago,
         metodo_envio=metodo_envio,
         tipo_entrega=tipo_entrega_final,
         sucursal_codigo=sucursal_codigo if tipo_entrega_final == "S" else None,
@@ -963,7 +989,50 @@ def checkout(request):
         )
     pedido.verificar_requiere_fotos(guardar=True)
 
-    # 3. Generar la preferencia de Mercado Pago pasándole el ID del pedido como external_reference
+    # 3A. Flujo GOcuotas (API Redirect V1)
+    if metodo_pago == Pedido.MetodoPago.GOCUOTAS:
+        try:
+            checkout_url = gocuotas_srv.crear_checkout(pedido=pedido, request=request)
+        except GoCuotasError as exc:
+            error_msg = f"No se pudo iniciar el checkout en GOcuotas: {exc}"
+            if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.GET.get("format") == "json":
+                return JsonResponse({"status": "error", "message": error_msg, "pedido_id": pedido.id}, status=502)
+            messages.error(request, error_msg)
+            return redirect("carrito")
+
+        request.session["ultimo_pedido_id"] = pedido.id
+        request.session["carrito"] = {}
+        request.session.modified = True
+
+        if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.GET.get("format") == "json":
+            return JsonResponse({
+                "status": "ok",
+                "metodo_pago": "gocuotas",
+                "checkout_url": checkout_url,
+                "init_point": checkout_url,
+                "pedido_id": pedido.id,
+                "codigo": str(pedido.codigo),
+            })
+        return redirect(checkout_url)
+
+    # 3B. Flujo Transferencia / Efectivo en local
+    if metodo_pago == Pedido.MetodoPago.TRANSFERENCIA:
+        request.session["ultimo_pedido_id"] = pedido.id
+        request.session["carrito"] = {}
+        request.session.modified = True
+        confirm_url = f"{reverse('pago_exitoso')}?pedido_id={pedido.id}&metodo=transferencia"
+        if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.GET.get("format") == "json":
+            return JsonResponse({
+                "status": "ok",
+                "metodo_pago": "transferencia",
+                "checkout_url": confirm_url,
+                "init_point": confirm_url,
+                "pedido_id": pedido.id,
+                "codigo": str(pedido.codigo),
+            })
+        return redirect(confirm_url)
+
+    # 3C. Flujo Mercado Pago (Checkout Pro) pasándole el ID del pedido como external_reference
     init_point = crear_preferencia(
         pedido=pedido,
         request=request,
@@ -986,6 +1055,8 @@ def checkout(request):
     if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.GET.get("format") == "json":
         return JsonResponse({
             "status": "ok",
+            "metodo_pago": "mercadopago",
+            "checkout_url": init_point,
             "init_point": init_point,
             "pedido_id": pedido.id,
             "codigo": str(pedido.codigo),
@@ -1079,6 +1150,29 @@ def pago_exitoso(request):
             print(f"  [+] Pedido resuelto por fallback (último pedido pendiente en base de datos): #{pedido.id}")
 
     print(f"  > Pedido resultante: {pedido} (ID: {getattr(pedido, 'id', None)}, Estado actual: {getattr(pedido, 'estado', None)})")
+
+    # Si es redirección interna por reserva con Transferencia / Efectivo en local,
+    # mantener el pedido en estado PENDIENTE de acreditación sin descontar stock automáticamente.
+    metodo_get = (request.GET.get("metodo") or "").strip().lower()
+    if metodo_get == "transferencia" and pedido and pedido.metodo_pago == Pedido.MetodoPago.TRANSFERENCIA:
+        request.session["carrito"] = {}
+        request.session.modified = True
+        pedido.verificar_requiere_fotos(guardar=True)
+        return render(
+            request,
+            "pago_exitoso.html",
+            {
+                "pedido": pedido,
+                "items": pedido.items.select_related("producto").all(),
+                "payment_id": "",
+                "status": "pending",
+                "medio_pago_codigo": "transferencia",
+                "medio_pago_nombre": "Transferencia / Efectivo en local",
+                "pago_pendiente_confirmacion": True,
+                "numero_wsp": NUMERO_WSP,
+                "total_items_carrito": 0,
+            },
+        )
 
     # 3. Evaluación de estado de pago aprobado y validación antifraude
     from pedidos.services.mercadopago import consultar_pago_mp

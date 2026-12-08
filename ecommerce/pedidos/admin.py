@@ -50,7 +50,9 @@ class PedidoAdmin(admin.ModelAdmin):
         "nombre_completo_display",
         "usuario",
         "estado",
+        "metodo_pago",
         "estado_pago_mp_badge",
+        "gocuotas_order_id",
         "requiere_fotos",
         "alerta_whatsapp_enviada",
         "metodo_envio",
@@ -63,6 +65,7 @@ class PedidoAdmin(admin.ModelAdmin):
     )
     list_filter = (
         "estado",
+        "metodo_pago",
         "metodo_envio",
         "tipo_entrega",
         "envio_importado_micorreo",
@@ -84,6 +87,7 @@ class PedidoAdmin(admin.ModelAdmin):
         "calle",
         "localidad",
         "mp_preference_id",
+        "gocuotas_order_id",
         "pagos__mp_payment_id",
         "usuario__username",
         "usuario__email",
@@ -111,6 +115,7 @@ class PedidoAdmin(admin.ModelAdmin):
         "subtotal",
         "total",
         "mp_preference_id",
+        "gocuotas_checkout_url",
         "resumen_pago_mercadopago",
         "creado",
         "actualizado",
@@ -123,6 +128,7 @@ class PedidoAdmin(admin.ModelAdmin):
                     "codigo",
                     "usuario",
                     "estado",
+                    "metodo_pago",
                     "resumen_pago_mercadopago",
                     "requiere_fotos",
                     "alerta_whatsapp_enviada",
@@ -156,17 +162,31 @@ class PedidoAdmin(admin.ModelAdmin):
                 )
             },
         ),
-        ("Mercado Pago (Preferencia y Transacciones)", {"fields": ("mp_preference_id",)}),
+        (
+            "Pasarelas de Pago y Conciliación (Mercado Pago / GOcuotas)",
+            {
+                "fields": (
+                    "mp_preference_id",
+                    "gocuotas_order_id",
+                    "gocuotas_checkout_url",
+                )
+            },
+        ),
         ("Fechas", {"fields": ("creado", "actualizado")}),
     )
 
-    @admin.display(description="Pago Mercado Pago")
+    @admin.display(description="Estado de Cobro")
     def estado_pago_mp_badge(self, obj):
         pago_aprobado = obj.pagos.filter(estado_mp=Pago.EstadoMP.APPROVED).first()
         if pago_aprobado:
+            es_gc = obj.metodo_pago == Pedido.MetodoPago.GOCUOTAS or str(pago_aprobado.mp_payment_id).startswith("GOCUOTAS")
+            bg = "#ee2a7b" if es_gc else "#00bc8c"
+            prefijo = "GOcuotas Aprobado" if es_gc else "Aprobado"
             return format_html(
-                '<span style="background:#00bc8c;color:#fff;padding:3px 8px;border-radius:10px;font-size:11px;font-weight:bold;">'
-                'Aprobado (#{})</span>',
+                '<span style="background:{};color:#fff;padding:3px 8px;border-radius:10px;font-size:11px;font-weight:bold;">'
+                '{} (#{})</span>',
+                bg,
+                prefijo,
                 pago_aprobado.mp_payment_id,
             )
         ultimo_pago = obj.pagos.first()
@@ -187,7 +207,7 @@ class PedidoAdmin(admin.ModelAdmin):
             'Sin cobro registrado</span>'
         )
 
-    @admin.display(description="Estado de Pago en Mercado Pago")
+    @admin.display(description="Detalle de Cobro y Transacciones")
     def resumen_pago_mercadopago(self, obj):
         if not obj or not obj.pk:
             return "-"
@@ -198,29 +218,39 @@ class PedidoAdmin(admin.ModelAdmin):
                 color = "#00bc8c" if p.estado_mp == Pago.EstadoMP.APPROVED else "#f39c12"
                 filas.append(
                     f"<div style='margin-bottom:6px;padding:8px 12px;background:#1e272e;border-left:4px solid {color};border-radius:4px;'>"
-                    f"<b>ID Transacción MP:</b> {p.mp_payment_id} &nbsp;|&nbsp; "
+                    f"<b>ID Transacción:</b> {p.mp_payment_id} &nbsp;|&nbsp; "
                     f"<b>Estado:</b> <span style='color:{color};font-weight:bold;'>{p.get_estado_mp_display()}</span> &nbsp;|&nbsp; "
                     f"<b>Monto:</b> ${p.monto or obj.total} &nbsp;|&nbsp; "
-                    f"<b>Medio:</b> {p.metodo_pago or 'Checkout Pro'} &nbsp;|&nbsp; "
+                    f"<b>Medio:</b> {p.metodo_pago or obj.get_metodo_pago_display()} &nbsp;|&nbsp; "
                     f"<b>Fecha:</b> {p.creado.strftime('%d/%m/%Y %H:%M')}"
                     f"</div>"
                 )
             return mark_safe("".join(filas))
 
+        referencia_ext = (
+            obj.gocuotas_order_id
+            if obj.metodo_pago == Pedido.MetodoPago.GOCUOTAS
+            else obj.mp_preference_id
+        ) or "Confirmado en Checkout"
+        medio_label = obj.get_metodo_pago_display()
+
         if obj.estado in (Pedido.Estado.PAGADO, Pedido.Estado.ENTREGADO):
             return format_html(
                 "<div style='padding:8px 12px;background:#1e272e;border-left:4px solid #00bc8c;border-radius:4px;'>"
                 "<b>Estado:</b> <span style='color:#00bc8c;font-weight:bold;'>PAGADO / APROBADO</span> &nbsp;|&nbsp; "
+                "<b>Medio:</b> {} &nbsp;|&nbsp; "
                 "<b>Total abonado:</b> ${} &nbsp;|&nbsp; "
-                "<b>Preferencia MP:</b> {}"
+                "<b>Referencia:</b> {}"
                 "</div>",
+                medio_label,
                 obj.total,
-                obj.mp_preference_id or "Confirmado en Checkout",
+                referencia_ext,
             )
-        return mark_safe(
+        return format_html(
             "<div style='padding:8px 12px;background:#1e272e;border-left:4px solid #6c757d;border-radius:4px;color:#aaa;'>"
-            "Pendiente de cobro en Mercado Pago."
-            "</div>"
+            "Pendiente de cobro ({})."
+            "</div>",
+            medio_label,
         )
 
     def save_model(self, request, obj, form, change):

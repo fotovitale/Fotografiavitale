@@ -731,12 +731,20 @@
 
     <main class="container">
         <div class="success-card">
-            <div class="success-header">
+            <div class="success-header" {% if pago_pendiente_confirmacion %}style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);"{% endif %}>
                 <div class="success-icon-wrap">
-                    <i class="fa-solid fa-check"></i>
+                    <i class="fa-solid {% if pago_pendiente_confirmacion %}fa-clock{% else %}fa-check{% endif %}"></i>
                 </div>
-                <h2>¡Pago Aprobado y Confirmado!</h2>
-                <p>Tu operación se procesó con éxito. El inventario ha sido actualizado y tu pedido está en preparación.</p>
+                {% if pago_pendiente_confirmacion and medio_pago_codigo == 'transferencia' %}
+                    <h2>¡Pedido Registrado con Éxito!</h2>
+                    <p>Reservamos tu pedido para coordinar el pago por Transferencia o Efectivo en nuestro local.</p>
+                {% elif pago_pendiente_confirmacion %}
+                    <h2>¡Pedido Recibido — Verificando Pago!</h2>
+                    <p>Estamos aguardando la confirmación final de {{ medio_pago_nombre|default:"la pasarela de pago" }}.</p>
+                {% else %}
+                    <h2>¡Pago Aprobado y Confirmado!</h2>
+                    <p>Tu operación se procesó con éxito. El inventario ha sido actualizado y tu pedido está en preparación.</p>
+                {% endif %}
             </div>
 
             <div class="success-body">
@@ -787,9 +795,18 @@
                                 <span>Información del Pedido</span>
                             </div>
                             <p><strong>Pedido:</strong> #{{ pedido.id }} ({{ pedido.codigo|stringformat:".8s"|upper }})</p>
-                            <p><strong>Estado:</strong> <span class="badge-pagado"><i class="fa-solid fa-circle-check"></i> Pagado</span></p>
+                            <p><strong>Estado:</strong>
+                                {% if pago_pendiente_confirmacion %}
+                                    <span class="badge-pagado" style="background-color:#fef3c7;color:#92400e;"><i class="fa-solid fa-clock"></i> Pendiente de acreditación</span>
+                                {% else %}
+                                    <span class="badge-pagado"><i class="fa-solid fa-circle-check"></i> Pagado</span>
+                                {% endif %}
+                            </p>
+                            <p><strong>Medio de pago:</strong> {{ medio_pago_nombre|default:pedido.get_metodo_pago_display }}</p>
                             <p><strong>Fecha:</strong> {{ pedido.actualizado|date:"d/m/Y H:i" }}</p>
-                            {% if payment_id %}
+                            {% if medio_pago_codigo == 'gocuotas' and payment_id %}
+                                <p><strong>Orden GOcuotas:</strong> #{{ payment_id }}</p>
+                            {% elif payment_id %}
                                 <p><strong>Transacción MP:</strong> {{ payment_id }}</p>
                             {% elif pedido.mp_preference_id %}
                                 <p><strong>Referencia MP:</strong> {{ pedido.mp_preference_id }}</p>

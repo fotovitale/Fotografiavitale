@@ -33,6 +33,11 @@ class Pedido(models.Model):
         DOMICILIO = "D", "Domicilio"
         SUCURSAL = "S", "Sucursal"
 
+    class MetodoPago(models.TextChoices):
+        MERCADOPAGO = "mercadopago", "Mercado Pago"
+        GOCUOTAS = "gocuotas", "GOcuotas (Débito en cuotas)"
+        TRANSFERENCIA = "transferencia", "Transferencia / Efectivo en local"
+
     codigo = models.UUIDField(
         "código", default=uuid.uuid4, unique=True, editable=False
     )
@@ -118,9 +123,21 @@ class Pedido(models.Model):
     )
     notas = models.TextField("notas internas", blank=True)
 
-    # Mercado Pago
+    # Medio de pago y referencias externas (Mercado Pago / GOcuotas)
+    metodo_pago = models.CharField(
+        "medio de pago",
+        max_length=30,
+        choices=MetodoPago.choices,
+        default=MetodoPago.MERCADOPAGO,
+    )
     mp_preference_id = models.CharField(
         "ID de preferencia (Mercado Pago)", max_length=100, blank=True
+    )
+    gocuotas_order_id = models.CharField(
+        "ID de orden (GOcuotas)", max_length=100, null=True, blank=True
+    )
+    gocuotas_checkout_url = models.URLField(
+        "URL de checkout (GOcuotas)", max_length=500, null=True, blank=True
     )
 
     # Notificaciones WhatsApp

@@ -1,4 +1,5 @@
 from django.urls import path
+from pedidos import views as pedidos_views
 from . import views
 
 urlpatterns = [
@@ -13,7 +14,10 @@ urlpatterns = [
     path("api/producto/<int:producto_id>/vista/", views.api_registrar_vista_producto, name="api_registrar_vista_producto"),
     path("checkout/", views.checkout, name="checkout"),
     path("pago/exitoso/", views.pago_exitoso, name="pago_exitoso"),
+    path("pago/gocuotas/exitoso/", pedidos_views.gocuotas_retorno_exitoso, name="gocuotas_retorno_exitoso"),
+    path("pago/gocuotas/fallido/", pedidos_views.gocuotas_retorno_fallido, name="gocuotas_retorno_fallido"),
     path("webhooks/mercadopago/", views.webhook_mercadopago, name="webhook_mercadopago"),
+    path("webhooks/gocuotas/", pedidos_views.webhook_gocuotas, name="webhook_gocuotas"),
     # Autenticación y perfil de usuario
     path("registro/", views.registro_view, name="registro"),
     path("login/", views.login_view, name="login"),

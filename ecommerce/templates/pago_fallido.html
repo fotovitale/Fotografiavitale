@@ -1,0 +1,159 @@
+{% load static l10n %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pago no completado | Fotografía Vitale</title>
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/png" href="{% static 'logochico3.png' %}">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #e32322;
+            --dark: #1a1a1a;
+            --light: #fff5d1;
+            --whatsapp: #25d366;
+            --gocuotas: #ee2a7b;
+            --card-border: #e9ecef;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Poppins', sans-serif; }
+        body {
+            background-color: var(--light);
+            color: var(--dark);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            background-color: rgba(26, 26, 26, 0.92);
+            backdrop-filter: blur(12px);
+            color: white;
+            padding: 12px 5%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.18);
+        }
+        .logo-area { display: flex; align-items: center; gap: 12px; text-decoration: none; color: white; }
+        .logo-area img { height: 44px; border-radius: 8px; }
+        .logo-area h1 { font-size: 1.25rem; font-weight: 700; }
+        .nav-right-container { display: flex; align-items: center; gap: 15px; }
+        .nav-link { color: #ddd; text-decoration: none; font-size: 0.9rem; font-weight: 600; }
+        .nav-link:hover { color: white; }
+        .container { max-width: 720px; margin: 45px auto; padding: 0 20px; width: 100%; flex: 1; }
+        .failure-card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            border: 1px solid var(--card-border);
+            overflow: hidden;
+        }
+        .failure-header {
+            background: linear-gradient(135deg, #e32322 0%, #b91c1c 100%);
+            color: white;
+            padding: 34px 24px;
+            text-align: center;
+        }
+        .failure-icon {
+            width: 76px;
+            height: 76px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.3rem;
+            margin-bottom: 14px;
+        }
+        .failure-header h2 { font-size: 1.6rem; font-weight: 800; margin-bottom: 6px; }
+        .failure-header p { font-size: 0.96rem; opacity: 0.95; max-width: 520px; margin: 0 auto; }
+        .failure-body { padding: 28px; }
+        .info-alert {
+            background: #fff8f6;
+            border: 1px solid #fed7d7;
+            border-left: 5px solid var(--primary);
+            border-radius: 12px;
+            padding: 16px 18px;
+            margin-bottom: 22px;
+            font-size: 0.92rem;
+            color: #4a5568;
+            line-height: 1.55;
+        }
+        .actions { display: flex; flex-direction: column; gap: 12px; }
+        .btn-retry {
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+            background: var(--primary); color: white; text-decoration: none;
+            padding: 15px 20px; border-radius: 12px; font-weight: 700; font-size: 1.02rem;
+            box-shadow: 0 4px 14px rgba(227, 35, 34, 0.3); transition: transform 0.2s;
+        }
+        .btn-retry:hover { transform: translateY(-2px); background: #c01c1b; }
+        .btn-wsp {
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+            background: var(--whatsapp); color: white; text-decoration: none;
+            padding: 14px 20px; border-radius: 12px; font-weight: 700; font-size: 0.98rem;
+            transition: transform 0.2s;
+        }
+        .btn-wsp:hover { transform: translateY(-2px); background: #1eb954; }
+        footer {
+            margin-top: auto;
+            background-color: var(--dark);
+            color: #999;
+            text-align: center;
+            padding: 20px;
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a href="{% url 'inicio' %}" class="logo-area">
+            <img src="{% static 'logochico3.png' %}" alt="Logo Fotografía Vitale">
+            <h1>Fotografía Vitale</h1>
+        </a>
+        <div class="nav-right-container">
+            <a href="{% url 'inicio' %}" class="nav-link"><i class="fa-solid fa-house"></i> Inicio</a>
+            <a href="{% url 'catalogo' %}" class="nav-link"><i class="fa-solid fa-store"></i> Catálogo</a>
+            <a href="{% url 'carrito' %}" class="nav-link"><i class="fa-solid fa-cart-shopping"></i> Carrito ({{ total_items_carrito|default:'0' }})</a>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="failure-card">
+            <div class="failure-header">
+                <div class="failure-icon">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                </div>
+                <h2>El pago no pudo completarse</h2>
+                <p>La operación en {{ medio_pago_nombre|default:"la pasarela de pago" }} fue cancelada o rechazada y no se realizó ningún cargo.</p>
+            </div>
+            <div class="failure-body">
+                <div class="info-alert">
+                    {% if pedido %}
+                        Conservamos los productos de tu <strong>Pedido #{{ pedido.id }}</strong> en tu carrito para que puedas volver a intentarlo con otra tarjeta de débito en <strong>GOcuotas</strong>, pagar con <strong>Mercado Pago</strong> o elegir <strong>Transferencia / Efectivo</strong>.
+                    {% else %}
+                        Podés regresar a tu carrito de compras y elegir otro medio de pago (Mercado Pago, GOcuotas o Transferencia) cuando quieras.
+                    {% endif %}
+                </div>
+
+                <div class="actions">
+                    <a href="{% url 'carrito' %}" class="btn-retry">
+                        <i class="fa-solid fa-rotate-left"></i> Volver al Carrito y elegir Medio de Pago
+                    </a>
+                    <a href="https://wa.me/{{ numero_wsp }}?text={% if pedido %}Hola!%20Tuve%20un%20inconveniente%20al%20pagar%20el%20pedido%20%23{{ pedido.id }}%20con%20GOcuotas%20y%20quiero%20coordinar%20otro%20medio%20de%20pago.{% else %}Hola!%20Necesito%20ayuda%20para%20finalizar%20mi%20compra%20en%20Fotograf%C3%ADa%20Vitale.{% endif %}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="btn-wsp">
+                        <i class="fa-brands fa-whatsapp"></i> Coordinar pago por WhatsApp
+                    </a>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Fotografía Vitale - San Martín, Mendoza. Todos los derechos reservados.</p>
+    </footer>
+</body>
+</html>
