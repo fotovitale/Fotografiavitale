@@ -10,7 +10,7 @@ from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
 from services.micorreo import MiCorreoError, MiCorreoService
-from .models import ItemPedido, Pago, Pedido
+from .models import EventoWebhookMP, ItemPedido, Pago, Pedido
 
 
 class SoloLecturaInlineMixin:
@@ -36,9 +36,17 @@ class ItemPedidoInline(SoloLecturaInlineMixin, admin.TabularInline):
 
 class PagoInline(SoloLecturaInlineMixin, admin.TabularInline):
     model = Pago
-    verbose_name = "transacción de Mercado Pago"
-    verbose_name_plural = "transacciones registradas en Mercado Pago"
+    verbose_name = "transacción de Mercado Pago / Pasarela"
+    verbose_name_plural = "transacciones registradas"
     fields = ("mp_payment_id", "estado_mp", "estado_detalle", "monto", "metodo_pago", "creado")
+    readonly_fields = fields
+
+
+class EventoWebhookMPInline(SoloLecturaInlineMixin, admin.TabularInline):
+    model = EventoWebhookMP
+    verbose_name = "evento Webhook de Mercado Pago"
+    verbose_name_plural = "historial de eventos y alertas de Mercado Pago"
+    fields = ("evento_tipo", "accion", "recurso_id", "request_id", "creado")
     readonly_fields = fields
 
 
@@ -52,6 +60,7 @@ class PedidoAdmin(admin.ModelAdmin):
         "estado",
         "metodo_pago",
         "estado_pago_mp_badge",
+        "alerta_mp_badge",
         "gocuotas_order_id",
         "requiere_fotos",
         "alerta_whatsapp_enviada",
@@ -65,6 +74,7 @@ class PedidoAdmin(admin.ModelAdmin):
     )
     list_filter = (
         "estado",
+        "alerta_mp",
         "metodo_pago",
         "metodo_envio",
         "tipo_entrega",
@@ -93,7 +103,7 @@ class PedidoAdmin(admin.ModelAdmin):
         "usuario__email",
     )
     date_hierarchy = "creado"
-    inlines = (ItemPedidoInline, PagoInline)
+    inlines = (ItemPedidoInline, PagoInline, EventoWebhookMPInline)
     actions = ("importar_envio_micorreo", "reenviar_alerta_whatsapp")
     readonly_fields = (
         "codigo",
@@ -115,6 +125,7 @@ class PedidoAdmin(admin.ModelAdmin):
         "subtotal",
         "total",
         "mp_preference_id",
+        "mp_ultima_notificacion",
         "gocuotas_checkout_url",
         "resumen_pago_mercadopago",
         "creado",
@@ -129,6 +140,7 @@ class PedidoAdmin(admin.ModelAdmin):
                     "usuario",
                     "estado",
                     "metodo_pago",
+                    "alerta_mp",
                     "resumen_pago_mercadopago",
                     "requiere_fotos",
                     "alerta_whatsapp_enviada",
@@ -167,6 +179,7 @@ class PedidoAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     "mp_preference_id",
+                    "mp_ultima_notificacion",
                     "gocuotas_order_id",
                     "gocuotas_checkout_url",
                 )
@@ -174,6 +187,25 @@ class PedidoAdmin(admin.ModelAdmin):
         ),
         ("Fechas", {"fields": ("creado", "actualizado")}),
     )
+
+    @admin.display(description="Riesgo / Alerta MP", ordering="alerta_mp")
+    def alerta_mp_badge(self, obj):
+        if obj.alerta_mp == Pedido.AlertaMP.FRAUDE:
+            return mark_safe(
+                '<span style="background:#dc3545;color:#fff;padding:3px 9px;border-radius:10px;'
+                'font-size:11px;font-weight:bold;">⚠ FRAUDE (NO ENVIAR)</span>'
+            )
+        if obj.alerta_mp == Pedido.AlertaMP.CONTRACARGO:
+            return mark_safe(
+                '<span style="background:#c0392b;color:#fff;padding:3px 9px;border-radius:10px;'
+                'font-size:11px;font-weight:bold;">⛔ CONTRACARGO</span>'
+            )
+        if obj.alerta_mp == Pedido.AlertaMP.RECLAMO:
+            return mark_safe(
+                '<span style="background:#f39c12;color:#fff;padding:3px 9px;border-radius:10px;'
+                'font-size:11px;font-weight:bold;">⚠ RECLAMO</span>'
+            )
+        return mark_safe('<span style="color:#6c757d;font-size:11px;">Sin alertas</span>')
 
     @admin.display(description="Estado de Cobro")
     def estado_pago_mp_badge(self, obj):
@@ -276,6 +308,16 @@ class PedidoAdmin(admin.ModelAdmin):
         omitidos = 0
 
         for pedido in queryset.prefetch_related("items__producto", "pagos"):
+            if pedido.tiene_bloqueo_envio_mp:
+                omitidos += 1
+                self.message_user(
+                    request,
+                    f"Pedido #{pedido.id}: IMPORTACIÓN BLOQUEADA — el pedido registra una alerta activa de "
+                    f"'{pedido.get_alerta_mp_display()}' en Mercado Pago. Revisá la operación antes de despachar.",
+                    messages.WARNING,
+                )
+                continue
+
             if pedido.envio_importado_micorreo:
                 omitidos += 1
                 self.message_user(

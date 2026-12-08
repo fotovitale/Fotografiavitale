@@ -1298,17 +1298,32 @@ from django.views.decorators.csrf import csrf_exempt
 @csrf_exempt
 def webhook_mercadopago(request):
     """
-    Vista receptora de notificaciones (Webhooks / IPN) de Mercado Pago.
-    Implementa Validación Antifraude estricta:
-    1. No confía en el JSON entrante.
-    2. Toma el ID de pago recibido (`data.id` o `id`), consulta la API oficial de
-       Mercado Pago usando el Access Token y verifica que el estado sea `'approved'`.
-    3. Valida que el monto pagado (`transaction_amount`) coincida exactamente con el
-       total del pedido (`pedido.total`) en la base de datos antes de darlo por pagado.
+    Vista receptora oficial de notificaciones Webhooks de Mercado Pago (Checkout Pro).
+
+    1. Validación criptográfica HMAC-SHA256 (`x-signature` y `x-request-id` con `MERCADOPAGO_WEBHOOK_SECRET`).
+       Si la firma es inválida, loguea el intento y responde HTTP 401.
+    2. Procesamiento idempotente de los 5 eventos recomendados de Checkout Pro:
+       - `payment` (Pagos)
+       - `topic_merchant_order_wh` / `merchant_order` (Órdenes comerciales)
+       - `stop_delivery_op_wh` / `delivery_cancellation` (Alertas de fraude)
+       - `topic_chargebacks_wh` / `chargebacks` (Contracargos)
+       - `topic_claims_integration_wh` / `claims` (Reclamos)
+    3. Cualquier otro evento desconocido se registra limpiamente y devuelve HTTP 200 OK
+       para evitar reintentos infinitos de Mercado Pago.
     """
-    from django.db import transaction
-    from pedidos.models import Pedido, Pago
-    from pedidos.services.mercadopago import verificar_pago_antifraude
+    import logging
+    from pedidos.models import EventoWebhookMP, Pago, Pedido
+    from pedidos.services.mercadopago import (
+        confirmar_pago_mp_idempotente,
+        consultar_chargeback_mp,
+        consultar_claim_mp,
+        consultar_merchant_order_mp,
+        resolver_pedido_mp,
+        validar_firma_webhook_mp,
+        verificar_pago_antifraude,
+    )
+
+    wh_logger = logging.getLogger(__name__)
 
     if request.method not in ("POST", "GET"):
         return JsonResponse({"status": "error", "message": "Método no permitido."}, status=405)
@@ -1316,77 +1331,374 @@ def webhook_mercadopago(request):
     datos = {}
     if request.body:
         try:
-            datos = json.loads(request.body.decode("utf-8"))
+            parsed = json.loads(request.body.decode("utf-8"))
+            if isinstance(parsed, dict):
+                datos = parsed
         except Exception:
             datos = {}
 
-    payment_id = (
-        ((datos.get("data") or {}).get("id") if isinstance(datos.get("data"), dict) else None)
-        or datos.get("id")
+    # 1. Validación criptográfica de firma HMAC-SHA256 (si MERCADOPAGO_WEBHOOK_SECRET está configurada)
+    firma_ok, motivo_firma = validar_firma_webhook_mp(request, datos=datos)
+    if not firma_ok:
+        return JsonResponse(
+            {
+                "status": "unauthorized",
+                "message": motivo_firma,
+            },
+            status=401,
+        )
+
+    data_dict = datos.get("data") if isinstance(datos.get("data"), dict) else {}
+    recurso_id = str(
+        data_dict.get("id")
         or request.GET.get("data.id")
+        or datos.get("id")
         or request.GET.get("id")
         or ""
-    )
-    payment_id = str(payment_id).strip()
+    ).strip()
 
-    if not payment_id:
+    tipo_evento = str(
+        datos.get("type")
+        or datos.get("topic")
+        or request.GET.get("type")
+        or request.GET.get("topic")
+        or ""
+    ).strip().lower()
+
+    accion = str(datos.get("action") or "").strip()
+    x_request_id = str(
+        request.headers.get("x-request-id")
+        or request.META.get("HTTP_X_REQUEST_ID")
+        or ""
+    ).strip()
+
+    # Compatibilidad con notificaciones de pago donde no se especifica 'type' pero sí 'data.id'
+    if not tipo_evento and recurso_id:
+        tipo_evento = "payment"
+
+    if not tipo_evento and not recurso_id:
         return JsonResponse(
-            {"status": "ignored", "message": "Sin payment_id para verificar."},
+            {"status": "ignored", "message": "Sin recurso ni tópico para procesar."},
             status=200,
         )
 
-    es_valido, datos_pago, pedido, motivo = verificar_pago_antifraude(payment_id=payment_id)
+    # ------------------------------------------------------------------
+    # EVENTO 1: Pagos (`payment`)
+    # ------------------------------------------------------------------
+    if tipo_evento in ("payment", "payments"):
+        if not recurso_id:
+            return JsonResponse(
+                {"status": "ignored", "message": "Sin payment_id para verificar."},
+                status=200,
+            )
 
-    if not es_valido:
+        es_valido, datos_pago, pedido, motivo = verificar_pago_antifraude(payment_id=recurso_id)
+        EventoWebhookMP.objects.create(
+            pedido=pedido,
+            evento_tipo=tipo_evento,
+            accion=accion,
+            recurso_id=recurso_id,
+            request_id=x_request_id,
+            payload=datos,
+            detalle_api=datos_pago if isinstance(datos_pago, dict) else {},
+        )
+
+        if not es_valido:
+            return JsonResponse(
+                {
+                    "status": "rejected",
+                    "payment_id": recurso_id,
+                    "reason": motivo,
+                },
+                status=400,
+            )
+
+        p_actualizado, _, _ = confirmar_pago_mp_idempotente(
+            pedido=pedido,
+            payment_id=recurso_id,
+            datos_pago=datos_pago,
+            evento_origen="payment",
+        )
         return JsonResponse(
             {
-                "status": "rejected",
-                "payment_id": payment_id,
-                "reason": motivo,
+                "status": "ok",
+                "event": "payment",
+                "pedido_id": p_actualizado.id,
+                "payment_id": str(recurso_id),
             },
-            status=400,
+            status=200,
         )
 
-    # El pago es genuino, su estado en MP es 'approved' y el monto coincide exactamente con pedido.total
-    with transaction.atomic():
-        p_actualizado = Pedido.objects.select_for_update().get(pk=pedido.pk)
-        if p_actualizado.estado != Pedido.Estado.PAGADO:
-            for item in p_actualizado.items.select_related("producto"):
-                if item.producto_id:
-                    prod = Producto.objects.select_for_update().get(pk=item.producto_id)
-                    prod.stock = max(0, prod.stock - item.cantidad)
-                    prod.save(update_fields=["stock", "actualizado"])
-            p_actualizado.estado = Pedido.Estado.PAGADO
-            p_actualizado.save(update_fields=["estado", "actualizado"])
+    # ------------------------------------------------------------------
+    # EVENTO 2: Órdenes comerciales (`topic_merchant_order_wh` / `merchant_order`)
+    # ------------------------------------------------------------------
+    if tipo_evento in ("topic_merchant_order_wh", "merchant_order", "merchant_orders"):
+        orden_mp = consultar_merchant_order_mp(recurso_id) or {}
+        pedido = resolver_pedido_mp(
+            external_reference=orden_mp.get("external_reference") or datos.get("external_reference"),
+            preference_id=orden_mp.get("preference_id") or datos.get("preference_id"),
+        )
+        EventoWebhookMP.objects.create(
+            pedido=pedido,
+            evento_tipo=tipo_evento,
+            accion=accion,
+            recurso_id=recurso_id,
+            request_id=x_request_id,
+            payload=datos,
+            detalle_api=orden_mp,
+        )
 
-        pago_obj, _ = Pago.objects.update_or_create(
-            mp_payment_id=str(payment_id),
-            defaults={
-                "pedido": p_actualizado,
-                "estado_mp": Pago.EstadoMP.APPROVED,
-                "estado_detalle": str(datos_pago.get("status_detail") or "approved"),
-                "monto": Decimal(str(datos_pago.get("transaction_amount"))),
-                "metodo_pago": str(datos_pago.get("payment_type_id") or ""),
-                "respuesta_cruda": datos_pago,
+        conciliado = False
+        if pedido and orden_mp:
+            pagos_mo = orden_mp.get("payments") or []
+            pagos_aprobados = [
+                p for p in pagos_mo
+                if isinstance(p, dict) and str(p.get("status") or "").strip().lower() == "approved"
+            ]
+            monto_pagado = Decimal(
+                str(
+                    orden_mp.get("paid_amount")
+                    if orden_mp.get("paid_amount") is not None
+                    else sum(
+                        Decimal(str(p.get("transaction_amount") or p.get("total_paid_amount") or 0))
+                        for p in pagos_aprobados
+                    )
+                )
+            ).quantize(Decimal("0.01"))
+            total_esperado = Decimal(str(pedido.total)).quantize(Decimal("0.01"))
+
+            if pagos_aprobados and monto_pagado >= total_esperado and total_esperado > Decimal("0"):
+                pago_principal = dict(pagos_aprobados[0])
+                pago_principal.setdefault("transaction_amount", float(monto_pagado))
+                pid_mo = str(pago_principal.get("id") or f"MO-{recurso_id}")
+                pedido, _, _ = confirmar_pago_mp_idempotente(
+                    pedido=pedido,
+                    payment_id=pid_mo,
+                    datos_pago=pago_principal,
+                    evento_origen="merchant_order",
+                )
+                conciliado = True
+            else:
+                pedido.mp_ultima_notificacion = {
+                    "evento": tipo_evento,
+                    "merchant_order_id": recurso_id,
+                    "order_status": orden_mp.get("order_status"),
+                    "paid_amount": str(monto_pagado),
+                }
+                pedido.save(update_fields=["mp_ultima_notificacion", "actualizado"])
+
+        return JsonResponse(
+            {
+                "status": "ok",
+                "event": "merchant_order",
+                "pedido_id": pedido.id if pedido else None,
+                "reconciled": conciliado,
             },
+            status=200,
         )
 
-    try:
-        from pedidos.services.whatsapp import enviar_alerta_venta_whatsapp
-        enviar_alerta_venta_whatsapp(
-            pedido=p_actualizado,
-            pago=pago_obj,
-            payment_id=str(payment_id),
-            async_call=True,
-        )
-    except Exception:
-        pass
+    # ------------------------------------------------------------------
+    # EVENTO 3: Alertas de fraude (`stop_delivery_op_wh` / `delivery_cancellation`)
+    # ------------------------------------------------------------------
+    if tipo_evento in ("stop_delivery_op_wh", "delivery_cancellation", "fraud_alert"):
+        payment_ref = data_dict.get("payment_id") or datos.get("payment_id") or recurso_id
+        ext_ref = data_dict.get("external_reference") or datos.get("external_reference")
+        pedido = resolver_pedido_mp(external_reference=ext_ref, payment_id=payment_ref)
 
+        if pedido is None and recurso_id:
+            orden_aux = consultar_merchant_order_mp(recurso_id)
+            if isinstance(orden_aux, dict):
+                pedido = resolver_pedido_mp(
+                    external_reference=orden_aux.get("external_reference"),
+                    preference_id=orden_aux.get("preference_id"),
+                )
+
+        EventoWebhookMP.objects.create(
+            pedido=pedido,
+            evento_tipo=tipo_evento,
+            accion=accion,
+            recurso_id=recurso_id,
+            request_id=x_request_id,
+            payload=datos,
+        )
+
+        if pedido:
+            pedido.alerta_mp = Pedido.AlertaMP.FRAUDE
+            pedido.mp_ultima_notificacion = {
+                "evento": tipo_evento,
+                "alerta": "fraude",
+                "accion": accion or "stop_delivery",
+                "recurso_id": recurso_id,
+                "payment_id": str(payment_ref or ""),
+                "payload": datos,
+            }
+            pedido.save(update_fields=["alerta_mp", "mp_ultima_notificacion", "actualizado"])
+            wh_logger.warning(
+                "[ALERTA FRAUDE MP] Detener entrega inmediatamente para Pedido #%s (recurso=%s).",
+                pedido.id,
+                recurso_id,
+            )
+
+        return JsonResponse(
+            {
+                "status": "ok",
+                "event": "fraud_alert",
+                "pedido_id": pedido.id if pedido else None,
+                "alerta_mp": Pedido.AlertaMP.FRAUDE if pedido else None,
+            },
+            status=200,
+        )
+
+    # ------------------------------------------------------------------
+    # EVENTO 4: Contracargos (`topic_chargebacks_wh` / `chargebacks`)
+    # ------------------------------------------------------------------
+    if tipo_evento in ("topic_chargebacks_wh", "chargebacks", "chargeback"):
+        cb_api = consultar_chargeback_mp(recurso_id) or {}
+        cb_payments = cb_api.get("payments") or []
+        primer_pago_cb = None
+        if cb_payments:
+            p_item = cb_payments[0]
+            primer_pago_cb = p_item.get("id") if isinstance(p_item, dict) else p_item
+
+        payment_ref = (
+            data_dict.get("payment_id")
+            or datos.get("payment_id")
+            or cb_api.get("payment_id")
+            or primer_pago_cb
+        )
+        ext_ref = (
+            cb_api.get("external_reference")
+            or data_dict.get("external_reference")
+            or datos.get("external_reference")
+        )
+        pedido = resolver_pedido_mp(external_reference=ext_ref, payment_id=payment_ref)
+
+        EventoWebhookMP.objects.create(
+            pedido=pedido,
+            evento_tipo=tipo_evento,
+            accion=accion,
+            recurso_id=recurso_id,
+            request_id=x_request_id,
+            payload=datos,
+            detalle_api=cb_api,
+        )
+
+        if pedido:
+            pedido.alerta_mp = Pedido.AlertaMP.CONTRACARGO
+            pedido.mp_ultima_notificacion = {
+                "evento": tipo_evento,
+                "alerta": "contracargo",
+                "accion": accion,
+                "chargeback_id": recurso_id,
+                "payment_id": str(payment_ref or ""),
+                "detalle": cb_api or datos,
+            }
+            pedido.save(update_fields=["alerta_mp", "mp_ultima_notificacion", "actualizado"])
+            if payment_ref:
+                Pago.objects.filter(pedido=pedido, mp_payment_id=str(payment_ref)).update(
+                    estado_mp=Pago.EstadoMP.CHARGED_BACK
+                )
+            wh_logger.warning(
+                "[ALERTA CONTRACARGO MP] Contracargo registrado en Pedido #%s (chargeback_id=%s).",
+                pedido.id,
+                recurso_id,
+            )
+
+        return JsonResponse(
+            {
+                "status": "ok",
+                "event": "chargebacks",
+                "pedido_id": pedido.id if pedido else None,
+                "alerta_mp": Pedido.AlertaMP.CONTRACARGO if pedido else None,
+            },
+            status=200,
+        )
+
+    # ------------------------------------------------------------------
+    # EVENTO 5: Reclamos (`topic_claims_integration_wh` / `claims`)
+    # ------------------------------------------------------------------
+    if tipo_evento in ("topic_claims_integration_wh", "claims", "claim", "post_purchase"):
+        claim_api = consultar_claim_mp(recurso_id) or {}
+        payment_ref = (
+            data_dict.get("payment_id")
+            or datos.get("payment_id")
+            or claim_api.get("resource_id")
+        )
+        ext_ref = (
+            claim_api.get("external_reference")
+            or data_dict.get("external_reference")
+            or datos.get("external_reference")
+        )
+        pedido = resolver_pedido_mp(external_reference=ext_ref, payment_id=payment_ref)
+
+        if pedido is None and claim_api.get("resource") == "order" and claim_api.get("resource_id"):
+            orden_claim = consultar_merchant_order_mp(claim_api["resource_id"])
+            if isinstance(orden_claim, dict):
+                pedido = resolver_pedido_mp(
+                    external_reference=orden_claim.get("external_reference"),
+                    preference_id=orden_claim.get("preference_id"),
+                )
+
+        EventoWebhookMP.objects.create(
+            pedido=pedido,
+            evento_tipo=tipo_evento,
+            accion=accion,
+            recurso_id=recurso_id,
+            request_id=x_request_id,
+            payload=datos,
+            detalle_api=claim_api,
+        )
+
+        if pedido:
+            # Preservar severidad mayor si ya tenía alerta de fraude o contracargo
+            if pedido.alerta_mp not in (Pedido.AlertaMP.FRAUDE, Pedido.AlertaMP.CONTRACARGO):
+                pedido.alerta_mp = Pedido.AlertaMP.RECLAMO
+            pedido.mp_ultima_notificacion = {
+                "evento": tipo_evento,
+                "alerta": "reclamo",
+                "accion": accion,
+                "claim_id": recurso_id,
+                "resource_id": str(payment_ref or ""),
+                "detalle": claim_api or datos,
+            }
+            pedido.save(update_fields=["alerta_mp", "mp_ultima_notificacion", "actualizado"])
+            wh_logger.info(
+                "[RECLAMO MP] Reclamo registrado para Pedido #%s (claim_id=%s).",
+                pedido.id,
+                recurso_id,
+            )
+
+        return JsonResponse(
+            {
+                "status": "ok",
+                "event": "claims",
+                "pedido_id": pedido.id if pedido else None,
+                "alerta_mp": pedido.alerta_mp if pedido else None,
+            },
+            status=200,
+        )
+
+    # ------------------------------------------------------------------
+    # CUALQUIER OTRO EVENTO NO MANEJADO -> Log limpio y 200 OK
+    # ------------------------------------------------------------------
+    wh_logger.info(
+        "[Webhook MP] Evento no manejado recibido (type='%s', id='%s'). Respondiendo 200 OK.",
+        tipo_evento,
+        recurso_id,
+    )
+    EventoWebhookMP.objects.create(
+        pedido=None,
+        evento_tipo=tipo_evento or "unknown",
+        accion=accion,
+        recurso_id=recurso_id,
+        request_id=x_request_id,
+        payload=datos,
+    )
     return JsonResponse(
         {
-            "status": "ok",
-            "pedido_id": p_actualizado.id,
-            "payment_id": str(payment_id),
+            "status": "ignored",
+            "event": tipo_evento,
+            "message": "Evento registrado correctamente sin acción requerida.",
         },
         status=200,
     )

@@ -347,7 +347,13 @@ class SeguridadYAntifraudeTests(TestCase):
 
     def test_webhook_antifraude_aprueba_pago_valido_y_rechaza_monto_o_estado_falso(self):
         from unittest.mock import patch
+        from django.test import override_settings
         from django.urls import reverse
+
+        with override_settings(MERCADOPAGO_WEBHOOK_SECRET=""):
+            self._ejecutar_casos_antifraude_pago(patch, reverse)
+
+    def _ejecutar_casos_antifraude_pago(self, patch, reverse):
 
         pedido = Pedido.objects.create(
             nombre="Federico",
@@ -1233,6 +1239,363 @@ class GoCuotasIntegrationTests(TestCase):
             pedido_fallido.refresh_from_db()
             self.assertEqual(pedido_fallido.estado, Pedido.Estado.PAGADO)
             self.assertEqual(pedido_fallido.gocuotas_order_id, "445566")
+
+
+class MercadoPagoWebhooks5EventosYFirmaTests(TestCase):
+    """
+    Tests unitarios para:
+    1. Validación criptográfica HMAC-SHA256 de `x-signature` y `x-request-id` con `MERCADOPAGO_WEBHOOK_SECRET`.
+    2. Procesamiento idempotente de los 5 eventos de Checkout Pro:
+       - `payment`
+       - `topic_merchant_order_wh` / `merchant_order`
+       - `stop_delivery_op_wh` (Alertas de fraude)
+       - `topic_chargebacks_wh` (Contracargos)
+       - `topic_claims_integration_wh` (Reclamos)
+    3. Respuesta HTTP 200 OK ante eventos desconocidos.
+    4. Bloqueo de la acción "Importar envío a MiCorreo" en Jazzmin ante alertas activas de fraude o contracargo.
+    """
+
+    WEBHOOK_SECRET = "whsec_test_fotografia_vitale_2026"
+
+    @classmethod
+    def setUpTestData(cls):
+        from django.contrib.auth.models import User
+
+        cls.admin_user = User.objects.create_superuser(
+            "admin_mp_wh", "admin_mp@vitale.com", "AdminPass123!"
+        )
+        cls.cat = Categoria.objects.get(slug="fotografia")
+        cls.producto = Producto.objects.create(
+            nombre="Lente Prime 35mm",
+            categoria=cls.cat,
+            precio=Decimal("30000.00"),
+            stock=20,
+            peso_gramos=500,
+            alto_cm=12,
+            ancho_cm=12,
+            largo_cm=15,
+            activo=True,
+        )
+
+    def _headers_firmados(self, data_id: str, req_id: str = "req-mp-001", ts: str = "1704908010"):
+        from pedidos.services.mercadopago import generar_firma_hmac_mp
+
+        v1 = generar_firma_hmac_mp(
+            secret=self.WEBHOOK_SECRET,
+            data_id=data_id,
+            request_id=req_id,
+            ts=ts,
+        )
+        return {
+            "HTTP_X_SIGNATURE": f"ts={ts},v1={v1}",
+            "HTTP_X_REQUEST_ID": req_id,
+        }
+
+    def _crear_pedido_base(self, email="comprador@vitale.com", estado=Pedido.Estado.PENDIENTE):
+        pedido = Pedido.objects.create(
+            nombre="Mariano",
+            apellido="Torres",
+            email=email,
+            telefono="2614449988",
+            calle="9 de Julio",
+            numero="150",
+            localidad="San Martín",
+            provincia_codigo="M",
+            codigo_postal="5570",
+            metodo_pago=Pedido.MetodoPago.MERCADOPAGO,
+            metodo_envio=Pedido.MetodoEnvio.CORREO_ARGENTINO,
+            tipo_entrega=Pedido.TipoEntrega.DOMICILIO,
+            subtotal=Decimal("30000.00"),
+            costo_envio=Decimal("5000.00"),
+            total=Decimal("35000.00"),
+            estado=estado,
+        )
+        ItemPedido.objects.create(
+            pedido=pedido,
+            producto=self.producto,
+            nombre_producto=self.producto.nombre,
+            precio_unitario=self.producto.precio,
+            cantidad=1,
+        )
+        return pedido
+
+    def test_validacion_firma_hmac_sha256_valida_alfanumerica_e_invalida(self):
+        import json
+        from django.test import override_settings
+        from django.urls import reverse
+
+        url_wh = reverse("webhook_mercadopago")
+
+        with override_settings(MERCADOPAGO_WEBHOOK_SECRET=self.WEBHOOK_SECRET):
+            # 1. Sin header x-signature -> 401
+            r_sin = self.client.post(
+                f"{url_wh}?data.id=12345",
+                data=json.dumps({"type": "custom_topic", "data": {"id": "12345"}}),
+                content_type="application/json",
+            )
+            self.assertEqual(r_sin.status_code, 401)
+
+            # 2. Con firma adulterada -> 401
+            r_falsa = self.client.post(
+                f"{url_wh}?data.id=12345",
+                data=json.dumps({"type": "custom_topic", "data": {"id": "12345"}}),
+                content_type="application/json",
+                HTTP_X_SIGNATURE="ts=1704908010,v1=0000000000000000000000000000000000000000000000000000000000000000",
+                HTTP_X_REQUEST_ID="req-fake",
+            )
+            self.assertEqual(r_falsa.status_code, 401)
+
+            # 3. Con data.id alfanumérico en MAYÚSCULAS en query string -> firma en minúsculas válida (200 OK)
+            alphanum_id = "ORD01JQ4S4KY8HWQ6NA5PX"
+            headers = self._headers_firmados(data_id=alphanum_id.lower(), req_id="req-alpha-99")
+            r_valida = self.client.post(
+                f"{url_wh}?data.id={alphanum_id}",
+                data=json.dumps({"type": "evento_desconocido", "data": {"id": alphanum_id}}),
+                content_type="application/json",
+                **headers,
+            )
+            self.assertEqual(r_valida.status_code, 200)
+            self.assertEqual(r_valida.json()["status"], "ignored")
+
+    def test_evento_1_payment_y_evento_2_merchant_order_idempotentes(self):
+        import json
+        from unittest.mock import patch
+        from django.test import override_settings
+        from django.urls import reverse
+
+        url_wh = reverse("webhook_mercadopago")
+        pedido_1 = self._crear_pedido_base(email="p1@vitale.com")
+        pedido_2 = self._crear_pedido_base(email="p2@vitale.com")
+        stock_antes = self.producto.stock
+
+        with override_settings(MERCADOPAGO_WEBHOOK_SECRET=self.WEBHOOK_SECRET), patch(
+            "pedidos.services.whatsapp.enviar_alerta_venta_whatsapp"
+        ):
+            # --- Evento 1: payment (enviado dos veces para verificar idempotencia) ---
+            with patch(
+                "pedidos.services.mercadopago.consultar_pago_mp",
+                return_value={
+                    "id": "888001",
+                    "status": "approved",
+                    "status_detail": "accredited",
+                    "transaction_amount": 35000.00,
+                    "payment_type_id": "debit_card",
+                    "external_reference": str(pedido_1.id),
+                },
+            ):
+                headers_p1 = self._headers_firmados("888001")
+                payload_p1 = json.dumps({"type": "payment", "action": "payment.created", "data": {"id": "888001"}})
+                r1 = self.client.post(f"{url_wh}?data.id=888001", data=payload_p1, content_type="application/json", **headers_p1)
+                r2 = self.client.post(f"{url_wh}?data.id=888001", data=payload_p1, content_type="application/json", **headers_p1)
+                self.assertEqual(r1.status_code, 200)
+                self.assertEqual(r2.status_code, 200)
+
+                pedido_1.refresh_from_db()
+                self.producto.refresh_from_db()
+                self.assertEqual(pedido_1.estado, Pedido.Estado.PAGADO)
+                self.assertEqual(self.producto.stock, stock_antes - 1)
+
+            # --- Evento 2: topic_merchant_order_wh concilia pedido aún pendiente ---
+            with patch(
+                "pedidos.services.mercadopago.consultar_merchant_order_mp",
+                return_value={
+                    "id": 990022,
+                    "order_status": "paid",
+                    "external_reference": str(pedido_2.id),
+                    "paid_amount": 35000.00,
+                    "payments": [
+                        {"id": 777111, "status": "approved", "transaction_amount": 35000.00}
+                    ],
+                },
+            ):
+                headers_mo = self._headers_firmados("990022")
+                payload_mo = json.dumps(
+                    {"type": "topic_merchant_order_wh", "action": "merchant_order.updated", "data": {"id": "990022"}}
+                )
+                r_mo = self.client.post(
+                    f"{url_wh}?data.id=990022",
+                    data=payload_mo,
+                    content_type="application/json",
+                    **headers_mo,
+                )
+                self.assertEqual(r_mo.status_code, 200)
+                self.assertTrue(r_mo.json()["reconciled"])
+
+                pedido_2.refresh_from_db()
+                self.producto.refresh_from_db()
+                self.assertEqual(pedido_2.estado, Pedido.Estado.PAGADO)
+                self.assertEqual(self.producto.stock, stock_antes - 2)
+
+    def test_eventos_3_fraude_4_contracargo_5_reclamo_y_evento_desconocido(self):
+        import json
+        from unittest.mock import patch
+        from django.test import override_settings
+        from django.urls import reverse
+        from .models import EventoWebhookMP, Pago
+
+        url_wh = reverse("webhook_mercadopago")
+
+        ped_fraude = self._crear_pedido_base(email="fraude@test.com", estado=Pedido.Estado.PAGADO)
+        Pago.objects.create(
+            pedido=ped_fraude,
+            mp_payment_id="PAY-FRAUDE-99",
+            estado_mp=Pago.EstadoMP.APPROVED,
+            monto=ped_fraude.total,
+        )
+
+        ped_cb = self._crear_pedido_base(email="cb@test.com", estado=Pedido.Estado.PAGADO)
+        pago_cb = Pago.objects.create(
+            pedido=ped_cb,
+            mp_payment_id="PAY-CB-55",
+            estado_mp=Pago.EstadoMP.APPROVED,
+            monto=ped_cb.total,
+        )
+
+        ped_claim = self._crear_pedido_base(email="claim@test.com", estado=Pedido.Estado.PAGADO)
+        Pago.objects.create(
+            pedido=ped_claim,
+            mp_payment_id="PAY-CLAIM-77",
+            estado_mp=Pago.EstadoMP.APPROVED,
+            monto=ped_claim.total,
+        )
+
+        with override_settings(MERCADOPAGO_WEBHOOK_SECRET=self.WEBHOOK_SECRET):
+            # --- Evento 3: Alerta de fraude (stop_delivery_op_wh) ---
+            h_fr = self._headers_firmados("PAY-FRAUDE-99")
+            r_fr = self.client.post(
+                f"{url_wh}?data.id=PAY-FRAUDE-99",
+                data=json.dumps(
+                    {
+                        "type": "stop_delivery_op_wh",
+                        "action": "created",
+                        "data": {"id": "PAY-FRAUDE-99"},
+                    }
+                ),
+                content_type="application/json",
+                **h_fr,
+            )
+            self.assertEqual(r_fr.status_code, 200)
+            ped_fraude.refresh_from_db()
+            self.assertEqual(ped_fraude.alerta_mp, Pedido.AlertaMP.FRAUDE)
+            self.assertTrue(ped_fraude.tiene_bloqueo_envio_mp)
+            self.assertEqual(ped_fraude.mp_ultima_notificacion["alerta"], "fraude")
+
+            # --- Evento 4: Contracargos (topic_chargebacks_wh) ---
+            with patch(
+                "pedidos.services.mercadopago.consultar_chargeback_mp",
+                return_value={"id": "CB-1001", "payments": ["PAY-CB-55"], "amount": 35000.0},
+            ):
+                h_cb = self._headers_firmados("CB-1001")
+                r_cb = self.client.post(
+                    f"{url_wh}?data.id=CB-1001",
+                    data=json.dumps(
+                        {
+                            "type": "topic_chargebacks_wh",
+                            "action": "changed_case_status",
+                            "data": {"id": "CB-1001", "payment_id": "PAY-CB-55"},
+                        }
+                    ),
+                    content_type="application/json",
+                    **h_cb,
+                )
+                self.assertEqual(r_cb.status_code, 200)
+                ped_cb.refresh_from_db()
+                pago_cb.refresh_from_db()
+                self.assertEqual(ped_cb.alerta_mp, Pedido.AlertaMP.CONTRACARGO)
+                self.assertTrue(ped_cb.tiene_bloqueo_envio_mp)
+                self.assertEqual(pago_cb.estado_mp, Pago.EstadoMP.CHARGED_BACK)
+
+            # --- Evento 5: Reclamos (topic_claims_integration_wh) ---
+            with patch(
+                "pedidos.services.mercadopago.consultar_claim_mp",
+                return_value={"id": "CLM-2002", "resource": "payment", "resource_id": "PAY-CLAIM-77"},
+            ):
+                h_cl = self._headers_firmados("CLM-2002")
+                r_cl = self.client.post(
+                    f"{url_wh}?data.id=CLM-2002",
+                    data=json.dumps(
+                        {
+                            "type": "topic_claims_integration_wh",
+                            "action": "claim.opened",
+                            "data": {"id": "CLM-2002"},
+                        }
+                    ),
+                    content_type="application/json",
+                    **h_cl,
+                )
+                self.assertEqual(r_cl.status_code, 200)
+                ped_claim.refresh_from_db()
+                self.assertEqual(ped_claim.alerta_mp, Pedido.AlertaMP.RECLAMO)
+                self.assertFalse(ped_claim.tiene_bloqueo_envio_mp)
+
+            # --- Evento desconocido -> siempre responde 200 OK ---
+            h_unk = self._headers_firmados("SUB-999")
+            r_unk = self.client.post(
+                f"{url_wh}?data.id=SUB-999",
+                data=json.dumps({"type": "point_integration_wh", "data": {"id": "SUB-999"}}),
+                content_type="application/json",
+                **h_unk,
+            )
+            self.assertEqual(r_unk.status_code, 200)
+            self.assertEqual(r_unk.json()["status"], "ignored")
+            self.assertTrue(EventoWebhookMP.objects.filter(evento_tipo="point_integration_wh").exists())
+
+    def test_accion_jazzmin_importar_micorreo_bloquea_pedidos_con_fraude_o_contracargo(self):
+        from datetime import timedelta
+        from unittest.mock import MagicMock, patch
+        from django.test import override_settings
+        from django.urls import reverse
+        from django.utils import timezone
+
+        ped_fraude = self._crear_pedido_base(email="f@x.com", estado=Pedido.Estado.PAGADO)
+        ped_fraude.alerta_mp = Pedido.AlertaMP.FRAUDE
+        ped_fraude.save(update_fields=["alerta_mp"])
+
+        ped_contracargo = self._crear_pedido_base(email="c@x.com", estado=Pedido.Estado.PAGADO)
+        ped_contracargo.alerta_mp = Pedido.AlertaMP.CONTRACARGO
+        ped_contracargo.save(update_fields=["alerta_mp"])
+
+        ped_limpio = self._crear_pedido_base(email="ok@x.com", estado=Pedido.Estado.PAGADO)
+
+        exp_futura = (timezone.localtime() + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+        r_tok = MagicMock(status_code=200, text="{}")
+        r_tok.json.return_value = {"token": "jwt-ok", "expires": exp_futura}
+        r_imp = MagicMock(status_code=200, text='{"shippingId":"SHIP-SAFE-1"}')
+        r_imp.json.return_value = {"shippingId": "SHIP-SAFE-1"}
+
+        self.client.force_login(self.admin_user)
+        url_changelist = reverse("admin:pedidos_pedido_changelist")
+
+        with override_settings(
+            MICORREO_ENV="test",
+            MICORREO_USER="u_test",
+            MICORREO_PASSWORD="p_test",
+        ), patch("services.micorreo.requests.post", side_effect=[r_tok, r_imp]) as mock_mc:
+            resp = self.client.post(
+                url_changelist,
+                {
+                    "action": "importar_envio_micorreo",
+                    "_selected_action": [
+                        str(ped_fraude.id),
+                        str(ped_contracargo.id),
+                        str(ped_limpio.id),
+                    ],
+                },
+                follow=True,
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, "IMPORTACIÓN BLOQUEADA")
+            # Solo 2 llamadas HTTP a MiCorreo: 1 POST /token + 1 POST /shipping/import (para ped_limpio)
+            self.assertEqual(mock_mc.call_count, 2)
+
+        ped_fraude.refresh_from_db()
+        ped_contracargo.refresh_from_db()
+        ped_limpio.refresh_from_db()
+
+        self.assertFalse(ped_fraude.envio_importado_micorreo)
+        self.assertFalse(ped_contracargo.envio_importado_micorreo)
+        self.assertTrue(ped_limpio.envio_importado_micorreo)
+        self.assertEqual(ped_limpio.tracking_number, "SHIP-SAFE-1")
 
 
 

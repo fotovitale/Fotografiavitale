@@ -38,6 +38,12 @@ class Pedido(models.Model):
         GOCUOTAS = "gocuotas", "GOcuotas (Débito en cuotas)"
         TRANSFERENCIA = "transferencia", "Transferencia / Efectivo en local"
 
+    class AlertaMP(models.TextChoices):
+        NINGUNA = "ninguna", "Ninguna"
+        FRAUDE = "fraude", "Alerta de fraude (Detener entrega)"
+        CONTRACARGO = "contracargo", "Contracargo"
+        RECLAMO = "reclamo", "Reclamo"
+
     codigo = models.UUIDField(
         "código", default=uuid.uuid4, unique=True, editable=False
     )
@@ -133,6 +139,17 @@ class Pedido(models.Model):
     mp_preference_id = models.CharField(
         "ID de preferencia (Mercado Pago)", max_length=100, blank=True
     )
+    alerta_mp = models.CharField(
+        "alerta de riesgo (Mercado Pago)",
+        max_length=20,
+        choices=AlertaMP.choices,
+        default=AlertaMP.NINGUNA,
+    )
+    mp_ultima_notificacion = models.JSONField(
+        "última notificación / detalle MP",
+        default=dict,
+        blank=True,
+    )
     gocuotas_order_id = models.CharField(
         "ID de orden (GOcuotas)", max_length=100, null=True, blank=True
     )
@@ -165,6 +182,11 @@ class Pedido(models.Model):
     @property
     def external_reference(self):
         return str(self.codigo)
+
+    @property
+    def tiene_bloqueo_envio_mp(self):
+        """True si el pedido posee alerta activa de fraude o contracargo en Mercado Pago."""
+        return self.alerta_mp in (self.AlertaMP.FRAUDE, self.AlertaMP.CONTRACARGO)
 
     @property
     def necesita_fotos(self):
@@ -332,3 +354,32 @@ class Pago(models.Model):
     @property
     def aprobado(self):
         return self.estado_mp == self.EstadoMP.APPROVED
+
+
+class EventoWebhookMP(models.Model):
+    """Historial auditable de notificaciones Webhook recibidas desde Mercado Pago."""
+
+    pedido = models.ForeignKey(
+        Pedido,
+        verbose_name="pedido",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="eventos_mp",
+    )
+    evento_tipo = models.CharField("tipo / tópico", max_length=80)
+    accion = models.CharField("acción", max_length=80, blank=True)
+    recurso_id = models.CharField("ID de recurso (data.id)", max_length=120, blank=True)
+    request_id = models.CharField("x-request-id", max_length=120, blank=True)
+    payload = models.JSONField("payload recibido", default=dict, blank=True)
+    detalle_api = models.JSONField("detalle consultado en API", default=dict, blank=True)
+    creado = models.DateTimeField("recibido", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "evento webhook Mercado Pago"
+        verbose_name_plural = "eventos webhook Mercado Pago"
+        ordering = ["-creado"]
+
+    def __str__(self):
+        ref = f" -> Pedido #{self.pedido_id}" if self.pedido_id else ""
+        return f"[{self.evento_tipo}] {self.recurso_id or '-'}{ref}"
