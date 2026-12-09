@@ -152,7 +152,7 @@ class CatalogoViewsTests(TestCase):
         self.assertContains(resp, "Cámara Vintage")
         self.assertContains(resp, "Rollo 35mm")
 
-    def test_ordenamiento_predeterminado_destacados_y_nuevos_primero(self):
+    def test_ordenamiento_predeterminado_respeta_orden_y_nuevos_al_final(self):
         p_nuevo = Producto.objects.create(
             nombre="Trípode Nuevo",
             categoria=self.cat,
@@ -161,9 +161,10 @@ class CatalogoViewsTests(TestCase):
         )
         resp = self.client.get(reverse("catalogo"))
         productos = list(resp.context["productos"])
-        # self.p1 es destacado=True, por lo que debe ir primero
+        # Los productos nuevos deben ir al final sin pisar los primeros lugares
         self.assertEqual(productos[0], self.p1)
-        self.assertEqual(productos[1], p_nuevo)
+        self.assertEqual(productos[1], self.p2)
+        self.assertEqual(productos[-1], p_nuevo)
 
     def test_rutas_alias_compatibles(self):
         self.assertEqual(self.client.get("/index.html").status_code, 200)
@@ -1559,6 +1560,130 @@ class CorreoArgentinoCheckoutTests(TestCase):
         self.assertEqual(items_mp[1]["id"], "ENVIO")
         self.assertEqual(items_mp[1]["unit_price"], 5000.0)
         self.assertIn("Correo Argentino", items_mp[1]["title"])
+
+
+class ModoEdicionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.cat = Categoria.objects.get(slug="tecnologia")
+        cls.staff = User.objects.create_user("staff_edit", password="clave-staff-123", is_staff=True)
+        cls.cliente = User.objects.create_user("cliente_edit", password="clave-cliente-123", is_staff=False)
+        cls.p1 = Producto.objects.create(
+            nombre="Auriculares Pro",
+            categoria=cls.cat,
+            precio=Decimal("15000"),
+            stock=5,
+            destacado=True,
+        )
+        cls.p2 = Producto.objects.create(
+            nombre="Mouse Gamer",
+            categoria=cls.cat,
+            precio=Decimal("12000"),
+            stock=1,
+            destacado=False,
+        )
+
+    def test_anonimo_no_puede_usar_endpoints_edicion(self):
+        self.assertEqual(self.client.post(reverse("edicion_toggle")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("edicion_producto_crear")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("edicion_metricas")).status_code, 403)
+
+    def test_usuario_no_staff_no_puede_entrar(self):
+        resp = self.client.post(
+            reverse("edicion_login"),
+            data='{"username": "cliente_edit", "password": "clave-cliente-123"}',
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 401)
+
+    def test_login_staff_y_persistencia_en_sesion(self):
+        resp = self.client.post(
+            reverse("edicion_login"),
+            data='{"username": "staff_edit", "password": "clave-staff-123"}',
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()["modo_edicion"])
+
+        resp_index = self.client.get(reverse("inicio"))
+        self.assertContains(resp_index, "Modo Edición activo")
+        self.assertContains(resp_index, 'id="btnLogoEdicion"')
+        resp_cat = self.client.get(reverse("catalogo"))
+        self.assertContains(resp_cat, "Modo Edición activo")
+
+        resp_toggle = self.client.post(reverse("edicion_toggle"))
+        self.assertEqual(resp_toggle.status_code, 200)
+        self.assertFalse(resp_toggle.json()["modo_edicion"])
+
+    def test_crear_producto_al_final_editar_pausar_reordenar_y_eliminar(self):
+        self.client.force_login(self.staff)
+        resp_crear = self.client.post(
+            reverse("edicion_producto_crear"),
+            data={
+                "nombre": "Teclado Mecánico",
+                "categoria": self.cat.id,
+                "precio": "25000",
+                "stock": "4",
+                "destacado": "false",
+                "activo": "true",
+            },
+        )
+        self.assertEqual(resp_crear.status_code, 201)
+        nuevo_id = resp_crear.json()["producto"]["id"]
+        nuevo_orden = resp_crear.json()["producto"]["orden"]
+        self.assertGreater(nuevo_orden, self.p2.orden)
+
+        resp_edit = self.client.post(
+            reverse("edicion_producto_editar", args=[nuevo_id]),
+            data={
+                "nombre": "Teclado Mecánico RGB",
+                "categoria": self.cat.id,
+                "precio": "28000",
+                "stock": "6",
+                "destacado": "true",
+                "activo": "true",
+            },
+        )
+        self.assertEqual(resp_edit.status_code, 200)
+        self.assertEqual(resp_edit.json()["producto"]["nombre"], "Teclado Mecánico RGB")
+
+        resp_estado = self.client.post(reverse("edicion_producto_estado", args=[nuevo_id]))
+        self.assertEqual(resp_estado.status_code, 200)
+        self.assertFalse(resp_estado.json()["activo"])
+
+        resp_reorden = self.client.post(
+            reverse("edicion_productos_reordenar"),
+            data=f'{{"ids": [{nuevo_id}, {self.p1.id}, {self.p2.id}]}}',
+            content_type="application/json",
+        )
+        self.assertEqual(resp_reorden.status_code, 200)
+        p_nuevo_db = Producto.objects.get(pk=nuevo_id)
+        p1_db = Producto.objects.get(pk=self.p1.id)
+        self.assertLess(p_nuevo_db.orden, p1_db.orden)
+
+        resp_del = self.client.post(reverse("edicion_producto_eliminar", args=[nuevo_id]))
+        self.assertEqual(resp_del.status_code, 200)
+        self.assertFalse(Producto.objects.filter(pk=nuevo_id).exists())
+
+    def test_metricas_devuelve_resumen(self):
+        from pedidos.models import ItemPedido, Pedido
+
+        pedido = Pedido.objects.create(
+            nombre="Juan Pérez",
+            email="juan@example.com",
+            estado=Pedido.Estado.PAGADO,
+            total=Decimal("15000"),
+        )
+        ItemPedido.objects.create(pedido=pedido, producto=self.p1, cantidad=1)
+
+        self.client.force_login(self.staff)
+        resp = self.client.get(reverse("edicion_metricas"))
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["pedidos"]["pagados"], 1)
+        self.assertEqual(data["mas_vendidos"][0]["nombre"], "Auriculares Pro")
+        self.assertTrue(any(b["id"] == self.p2.id for b in data["bajo_stock"]))
 
 
 

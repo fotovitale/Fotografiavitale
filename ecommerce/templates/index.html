@@ -2012,10 +2012,12 @@
                 <button type="button" class="nav-icon-btn mobile-only-btn" id="btnOpenDrawer" onclick="toggleDrawer(true)" aria-label="Abrir menú">
                     <i class="fa-solid fa-bars"></i>
                 </button>
-                <a href="{% url 'inicio' %}" class="brand-link">
-                    <img src="{% static 'logochico3.png' %}" alt="Logo Fotografía Vitale" class="brand-logo">
-                    <span class="brand-title">Fotografía Vitale</span>
-                </a>
+                <div class="brand-link">
+                    <button type="button" id="btnLogoEdicion" class="brand-logo-btn {% if modo_edicion %}edicion-activa{% endif %}" onclick="toggleModoEdicionDesdeLogo(event)" title="Modo Edición" aria-label="Modo Edición" style="position: relative; z-index: 20; cursor: pointer;">
+                        <img src="{% static 'logochico3.png' %}" alt="Logo Fotografía Vitale" class="brand-logo">
+                    </button>
+                    <a href="{% url 'inicio' %}" class="brand-title" style="text-decoration: none; color: inherit;">Fotografía Vitale</a>
+                </div>
             </div>
 
             <!-- Buscador integrado en Desktop -->
@@ -2300,11 +2302,15 @@
         </div>
     </footer>
 
+    {% include "includes/edicion_contexto.html" %}
+
     <script>
         const NUMERO_WSP = "{{ numero_wsp }}";
-        const promos = {{ promos_json|safe }};
-        const productosTotales = {{ productos_json|safe }};
+        let promos = {{ promos_json|safe }};
+        let productosTotales = {{ productos_json|safe }};
         const categoriasTotales = {{ categorias_json|safe }};
+        let sortablesCarruseles = [];
+        let sortableGrilla = null;
         const FALLBACK_IMG = "{% static 'logochico3.png' %}";
         const MAX_PRODUCTOS_CARRUSEL = 12;
 
@@ -2641,17 +2647,22 @@
 
         function crearTarjetaProducto(prod, asignarId = true) {
             const estaAgotado = !prod.hay_stock || prod.stock <= 0;
+            const enEdicion = window.VITALE_EDICION && window.VITALE_EDICION.modoEdicion;
             const fotos = obtenerListaFotos(prod);
             const fotoPrincipal = fotos[0] || FALLBACK_IMG;
             const mensajeWsp = encodeURIComponent(`Hola! Quería consultar por: ${prod.nombre}`);
 
             const card = document.createElement('article');
-            card.className = 'producto-card' + (estaAgotado ? ' agotado' : '');
+            card.className = 'producto-card'
+                + (estaAgotado ? ' agotado' : '')
+                + (enEdicion ? ' edit-card-wrapper' : '')
+                + (prod.activo === false ? ' card-pausada' : '');
+            card.dataset.id = prod.id;
             if (asignarId && !document.getElementById('prod-' + prod.id)) {
                 card.id = 'prod-' + prod.id;
             }
             card.onclick = (e) => {
-                if (e.target.closest('button') || e.target.closest('a')) return;
+                if (e.target.closest('button') || e.target.closest('a') || e.target.closest('.edit-card-controls') || e.target.closest('.menu-tres-puntos')) return;
                 abrirQuickView(prod.id);
             };
 
@@ -2709,7 +2720,21 @@
                 `;
             }
 
+            const controlesEdicion = enEdicion ? `
+                ${prod.activo === false ? '<span class="badge-pausado">Pausado</span>' : ''}
+                <div class="edit-card-controls" onclick="event.stopPropagation()">
+                    <span class="drag-handle" title="Arrastrar para reordenar"><i class="fa-solid fa-grip-vertical"></i></span>
+                    <button type="button" class="btn-tres-puntos" onclick="toggleMenuTresPuntos(this, event)" aria-label="Opciones">⋮</button>
+                    <div class="menu-tres-puntos">
+                        <button type="button" onclick="abrirEditarPorId(${prod.id}, event)"><i class="fa-solid fa-pen"></i> Editar</button>
+                        <button type="button" onclick="confirmarPausarProducto(${prod.id}, ${prod.activo !== false}, event)"><i class="fa-solid fa-pause"></i> ${prod.activo === false ? 'Activar' : 'Pausar'}</button>
+                        <button type="button" class="opcion-eliminar" onclick="confirmarEliminarProducto(${prod.id}, '${safeName}', event)"><i class="fa-solid fa-trash"></i> Eliminar</button>
+                    </div>
+                </div>
+            ` : '';
+
             card.innerHTML = `
+                ${controlesEdicion}
                 <div class="img-card-container">
                     ${badgeTopHTML}
                     ${badgeFotosHTML}
@@ -2864,6 +2889,24 @@
             });
 
             vistaCarruseles.appendChild(frag);
+
+            if (window.VITALE_EDICION && window.VITALE_EDICION.modoEdicion && typeof Sortable !== 'undefined') {
+                sortablesCarruseles.forEach(s => s.destroy());
+                sortablesCarruseles = [];
+                vistaCarruseles.querySelectorAll('.cat-carousel-track').forEach(track => {
+                    const inst = Sortable.create(track, {
+                        animation: 150,
+                        handle: '.drag-handle',
+                        ghostClass: 'sortable-ghost',
+                        chosenClass: 'sortable-chosen',
+                        onEnd: () => {
+                            const ids = Array.from(track.children).map(el => parseInt(el.dataset.id, 10)).filter(Boolean);
+                            guardarOrdenProductos(ids);
+                        }
+                    });
+                    sortablesCarruseles.push(inst);
+                });
+            }
         }
 
         /* GRILLA VERTICAL DE PRODUCTOS (VISTA FILTRADA / BÚSQUEDA / ORDENADA) */
@@ -2902,6 +2945,20 @@
                 frag.appendChild(crearTarjetaProducto(prod, true));
             });
             grilla.appendChild(frag);
+
+            if (window.VITALE_EDICION && window.VITALE_EDICION.modoEdicion && typeof Sortable !== 'undefined') {
+                if (sortableGrilla) sortableGrilla.destroy();
+                sortableGrilla = Sortable.create(grilla, {
+                    animation: 150,
+                    handle: '.drag-handle',
+                    ghostClass: 'sortable-ghost',
+                    chosenClass: 'sortable-chosen',
+                    onEnd: () => {
+                        const ids = Array.from(grilla.children).map(el => parseInt(el.dataset.id, 10)).filter(Boolean);
+                        guardarOrdenProductos(ids);
+                    }
+                });
+            }
         }
 
         function obtenerEtiquetaFiltroActivo(texto, criterioOrden) {
@@ -2977,9 +3034,9 @@
 
             if (criterioOrden === 'predeterminado') {
                 filtrados.sort((a, b) => {
-                    const destA = a.destacado ? 1 : 0;
-                    const destB = b.destacado ? 1 : 0;
-                    if (destB !== destA) return destB - destA;
+                    const ordA = a.orden ?? 0;
+                    const ordB = b.orden ?? 0;
+                    if (ordA !== ordB) return ordA - ordB;
                     return b.id - a.id;
                 });
             } else if (criterioOrden === 'nombre-asc') {
@@ -3079,6 +3136,47 @@
                 {% endfor %}
             {% endif %}
         });
+        window.obtenerProductoPorId = function(id) {
+            return productosTotales.find(p => p.id === id) || null;
+        };
+
+        window.onProductoGuardado = function(prod, promo, esNuevo) {
+            if (esNuevo) {
+                productosTotales.push(prod);
+                if (prod.destacado && promo) promos.push(promo);
+            } else {
+                const idx = productosTotales.findIndex(p => p.id === prod.id);
+                if (idx >= 0) productosTotales[idx] = prod;
+                else productosTotales.push(prod);
+
+                const pIdx = promos.findIndex(p => p.id === prod.id);
+                if (prod.destacado && promo) {
+                    if (pIdx >= 0) promos[pIdx] = promo;
+                    else promos.push(promo);
+                } else if (pIdx >= 0) {
+                    promos.splice(pIdx, 1);
+                }
+            }
+            aplicarFiltros();
+        };
+
+        window.onProductoEstadoCambiado = function(prod) {
+            const idx = productosTotales.findIndex(p => p.id === prod.id);
+            if (idx >= 0) productosTotales[idx] = prod;
+            aplicarFiltros();
+        };
+
+        window.onProductoEliminado = function(id) {
+            productosTotales = productosTotales.filter(p => p.id !== id);
+            promos = promos.filter(p => p.id !== id);
+            aplicarFiltros();
+        };
+
+        window.onOrdenActualizado = function(ordenList) {
+            if (!Array.isArray(ordenList)) return;
+            const map = new Map(ordenList.map(o => [o.id, o.orden]));
+            productosTotales.forEach(p => { if (map.has(p.id)) p.orden = map.get(p.id); });
+        };
     </script>
 </body>
 </html>

@@ -1,0 +1,954 @@
+{% load static %}
+<div id="vitale-csrf-holder" style="display:none;">{% csrf_token %}</div>
+
+<style>
+    /* Botón discreto del ícono circular "V" separado del enlace Fotografía Vitale */
+    .brand-logo-btn {
+        background: transparent;
+        border: 2px solid transparent;
+        border-radius: 50%;
+        padding: 0;
+        margin: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        z-index: 20;
+        cursor: pointer;
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        flex-shrink: 0;
+    }
+    .brand-logo-btn:hover {
+        transform: scale(1.06);
+    }
+    .brand-logo-btn.edicion-activa {
+        border-color: var(--primary, #e32322);
+        box-shadow: 0 0 0 3px rgba(227, 35, 34, 0.22);
+    }
+
+    /* Barra flotante de Modo Edición */
+    .edicion-barra-flotante {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 950;
+        background: #1a1a1a;
+        color: #ffffff;
+        padding: 10px 16px;
+        border-radius: 999px;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: center;
+        max-width: 95vw;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .edicion-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #fff5d1;
+        padding-right: 6px;
+    }
+    .edicion-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #2ecc71;
+        box-shadow: 0 0 8px #2ecc71;
+        display: inline-block;
+    }
+    .edicion-btn {
+        border: none;
+        border-radius: 20px;
+        padding: 7px 13px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: transform 0.15s ease, opacity 0.15s ease, background 0.2s ease;
+        text-decoration: none;
+        font-family: inherit;
+    }
+    .edicion-btn:hover { transform: translateY(-1px); }
+    .edicion-btn-primario { background: var(--primary, #e32322); color: #fff; }
+    .edicion-btn-secundario { background: #2d3436; color: #fff; border: 1px solid rgba(255,255,255,0.18); }
+    .edicion-btn-panel { background: transparent; color: #b2bec3; font-size: 0.76rem; padding: 6px 8px; }
+    .edicion-btn-panel:hover { color: #fff; }
+    .edicion-btn-salir { background: rgba(255,255,255,0.12); color: #fff; }
+    .edicion-btn-salir:hover { background: rgba(255,255,255,0.22); }
+
+    /* Controles de tarjeta en Modo Edición (carruseles y grilla) */
+    .edit-card-wrapper {
+        position: relative;
+    }
+    .edit-card-controls {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .drag-handle {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: rgba(26, 26, 26, 0.82);
+        color: #fff;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: grab;
+        font-size: 0.78rem;
+        backdrop-filter: blur(4px);
+        touch-action: none;
+    }
+    .drag-handle:active { cursor: grabbing; }
+    .btn-tres-puntos {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: rgba(26, 26, 26, 0.88);
+        color: #fff;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 0.95rem;
+        font-weight: 700;
+        backdrop-filter: blur(4px);
+        transition: background 0.15s ease;
+    }
+    .btn-tres-puntos:hover {
+        background: var(--primary, #e32322);
+    }
+    .menu-tres-puntos {
+        display: none;
+        position: absolute;
+        top: 34px;
+        right: 0;
+        min-width: 155px;
+        background: #ffffff;
+        border-radius: 10px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
+        border: 1px solid #ececec;
+        overflow: hidden;
+        z-index: 45;
+        text-align: left;
+    }
+    .menu-tres-puntos.abierto {
+        display: block;
+    }
+    .menu-tres-puntos button {
+        width: 100%;
+        padding: 9px 12px;
+        background: none;
+        border: none;
+        text-align: left;
+        font-size: 0.82rem;
+        font-weight: 500;
+        color: #1a1a1a;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: inherit;
+    }
+    .menu-tres-puntos button:hover {
+        background: #f5f6fa;
+    }
+    .menu-tres-puntos button.opcion-eliminar {
+        color: #d63031;
+    }
+    .badge-pausado {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        z-index: 25;
+        background: #636e72;
+        color: #fff;
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .card-pausada {
+        opacity: 0.68;
+        border: 1px dashed #b2bec3 !important;
+    }
+    .sortable-ghost {
+        opacity: 0.35;
+        transform: scale(0.97);
+    }
+    .sortable-chosen {
+        box-shadow: 0 12px 26px rgba(227, 35, 34, 0.25) !important;
+    }
+
+    /* Modales de Edición */
+    .edicion-modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 1100;
+        background: rgba(0, 0, 0, 0.65);
+        backdrop-filter: blur(4px);
+        justify-content: center;
+        align-items: center;
+        padding: 16px;
+    }
+    .edicion-modal-overlay.abierto {
+        display: flex;
+    }
+    .edicion-modal-card {
+        background: #ffffff;
+        border-radius: 16px;
+        width: 100%;
+        max-width: 460px;
+        max-height: 90vh;
+        overflow-y: auto;
+        padding: 24px;
+        position: relative;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+        color: #1a1a1a;
+    }
+    .edicion-modal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+    }
+    .edicion-modal-header h3 {
+        font-size: 1.15rem;
+        font-weight: 700;
+        margin: 0;
+    }
+    .edicion-modal-close {
+        background: none;
+        border: none;
+        font-size: 1.6rem;
+        color: #636e72;
+        cursor: pointer;
+        line-height: 1;
+    }
+    .edicion-form-group {
+        margin-bottom: 12px;
+        text-align: left;
+    }
+    .edicion-form-group label {
+        display: block;
+        font-size: 0.8rem;
+        font-weight: 600;
+        margin-bottom: 4px;
+        color: #2d3436;
+    }
+    .edicion-form-group input[type="text"],
+    .edicion-form-group input[type="password"],
+    .edicion-form-group input[type="number"],
+    .edicion-form-group select,
+    .edicion-form-group textarea {
+        width: 100%;
+        padding: 9px 12px;
+        border: 1px solid #dfe6e9;
+        border-radius: 8px;
+        font-size: 0.88rem;
+        font-family: inherit;
+        outline: none;
+    }
+    .edicion-form-group input:focus,
+    .edicion-form-group select:focus,
+    .edicion-form-group textarea:focus {
+        border-color: var(--primary, #e32322);
+    }
+    .edicion-form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+    .edicion-checkbox-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+        font-size: 0.84rem;
+        font-weight: 500;
+        cursor: pointer;
+    }
+    .edicion-error-msg {
+        color: #d63031;
+        font-size: 0.8rem;
+        margin-bottom: 10px;
+        display: none;
+        background: #fff0f0;
+        padding: 8px 10px;
+        border-radius: 8px;
+    }
+    .edicion-modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 10px;
+        margin-top: 16px;
+    }
+    .edicion-btn-submit {
+        background: var(--primary, #e32322);
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        padding: 10px 18px;
+        font-size: 0.88rem;
+        font-weight: 600;
+        cursor: pointer;
+        font-family: inherit;
+    }
+    .edicion-btn-cancel {
+        background: #f1f2f6;
+        color: #2d3436;
+        border: none;
+        border-radius: 8px;
+        padding: 10px 16px;
+        font-size: 0.88rem;
+        font-weight: 600;
+        cursor: pointer;
+        font-family: inherit;
+    }
+
+    /* Drawer de Métricas */
+    .metricas-drawer-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 1050;
+        background: rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(3px);
+        justify-content: flex-end;
+    }
+    .metricas-drawer-overlay.abierto {
+        display: flex;
+    }
+    .metricas-drawer {
+        width: 100%;
+        max-width: 420px;
+        height: 100%;
+        background: #ffffff;
+        color: #1a1a1a;
+        padding: 22px;
+        overflow-y: auto;
+        box-shadow: -10px 0 30px rgba(0, 0, 0, 0.2);
+    }
+    .metricas-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin: 14px 0 18px 0;
+    }
+    .metrica-card {
+        background: #f8f9fa;
+        border: 1px solid #ececec;
+        border-radius: 12px;
+        padding: 12px;
+        text-align: left;
+    }
+    .metrica-card .label {
+        font-size: 0.72rem;
+        color: #636e72;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+    .metrica-card .valor {
+        font-size: 1.2rem;
+        font-weight: 700;
+        color: #1a1a1a;
+        margin-top: 2px;
+    }
+    .metrica-card .sub {
+        font-size: 0.74rem;
+        color: #636e72;
+    }
+    .metricas-lista {
+        list-style: none;
+        padding: 0;
+        margin: 8px 0 18px 0;
+    }
+    .metricas-lista li {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px 10px;
+        border-bottom: 1px solid #f1f2f6;
+        font-size: 0.84rem;
+    }
+    .stock-alerta-pill {
+        background: #ffeaa7;
+        color: #d63031;
+        font-weight: 700;
+        font-size: 0.72rem;
+        padding: 2px 8px;
+        border-radius: 10px;
+    }
+
+    /* Toast */
+    .edicion-toast {
+        position: fixed;
+        top: 18px;
+        right: 18px;
+        z-index: 1200;
+        background: #1a1a1a;
+        color: #fff;
+        padding: 10px 16px;
+        border-radius: 10px;
+        font-size: 0.84rem;
+        font-weight: 500;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+        display: none;
+    }
+</style>
+
+<!-- Modal Autenticación para Modo Edición -->
+<div id="modalAuthEdicion" class="edicion-modal-overlay" onclick="cerrarModalAuth()">
+    <div class="edicion-modal-card" onclick="event.stopPropagation()" style="max-width: 390px;">
+        <div class="edicion-modal-header">
+            <h3><i class="fa-solid fa-lock" style="color: var(--primary);"></i> Acceso Modo Edición</h3>
+            <button type="button" class="edicion-modal-close" onclick="cerrarModalAuth()">&times;</button>
+        </div>
+        <form id="formAuthEdicion" onsubmit="enviarLoginEdicion(event)">
+            <div id="authEdicionError" class="edicion-error-msg"></div>
+            <div class="edicion-form-group">
+                <label for="authUsername">Usuario del panel</label>
+                <input type="text" id="authUsername" name="username" autocomplete="username" placeholder="Ej: admin">
+            </div>
+            <div class="edicion-form-group">
+                <label for="authPassword">Contraseña</label>
+                <input type="password" id="authPassword" name="password" autocomplete="current-password" required placeholder="••••••••">
+            </div>
+            <div class="edicion-modal-footer" style="justify-content: space-between;">
+                <a href="{% url 'admin:index' %}" style="font-size: 0.78rem; color: #636e72; text-decoration: underline;">Ir al panel clásico</a>
+                <div style="display: flex; gap: 8px;">
+                    <button type="button" class="edicion-btn-cancel" onclick="cerrarModalAuth()">Cancelar</button>
+                    <button type="submit" class="edicion-btn-submit">Ingresar</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if modo_edicion %}
+<!-- Barra flotante de Modo Edición -->
+<div id="barraEdicionFlotante" class="edicion-barra-flotante">
+    <span class="edicion-badge"><span class="edicion-dot"></span> Modo Edición activo</span>
+    <button type="button" class="edicion-btn edicion-btn-primario" onclick="abrirModalProducto(null)">
+        <i class="fa-solid fa-plus"></i> Agregar Producto
+    </button>
+    <button type="button" class="edicion-btn edicion-btn-secundario" onclick="abrirDrawerMetricas()">
+        📊 Métricas
+    </button>
+    <a href="{% url 'admin:index' %}" class="edicion-btn edicion-btn-panel" title="Ir al panel clásico">Panel</a>
+    <button type="button" class="edicion-btn edicion-btn-salir" onclick="salirModoEdicion()">
+        Salir
+    </button>
+</div>
+
+<!-- Modal Agregar / Editar Producto -->
+<div id="modalProductoEdicion" class="edicion-modal-overlay" onclick="cerrarModalProducto()">
+    <div class="edicion-modal-card" onclick="event.stopPropagation()">
+        <div class="edicion-modal-header">
+            <h3 id="modalProductoTitulo">Agregar Producto</h3>
+            <button type="button" class="edicion-modal-close" onclick="cerrarModalProducto()">&times;</button>
+        </div>
+        <form id="formProductoEdicion" onsubmit="guardarProductoEdicion(event)" enctype="multipart/form-data">
+            <input type="hidden" id="editProdId" value="">
+            <div id="prodEdicionError" class="edicion-error-msg"></div>
+
+            <div class="edicion-form-group">
+                <label for="editProdNombre">Nombre *</label>
+                <input type="text" id="editProdNombre" name="nombre" required>
+            </div>
+
+            <div class="edicion-form-row">
+                <div class="edicion-form-group">
+                    <label for="editProdPrecio">Precio (ARS)</label>
+                    <input type="number" id="editProdPrecio" name="precio" step="0.01" min="0.01" placeholder="Vacío = Consultar">
+                </div>
+                <div class="edicion-form-group">
+                    <label for="editProdStock">Stock</label>
+                    <input type="number" id="editProdStock" name="stock" min="0" value="0" required>
+                </div>
+            </div>
+
+            <div class="edicion-form-row">
+                <div class="edicion-form-group">
+                    <label for="editProdCategoria">Categoría *</label>
+                    <select id="editProdCategoria" name="categoria" required>
+                        {% for cat in categorias %}
+                        <option value="{{ cat.id }}">{{ cat.nombre }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="edicion-form-group">
+                    <label for="editProdEtiqueta">Etiqueta promo</label>
+                    <input type="text" id="editProdEtiqueta" name="etiqueta_promo" maxlength="40" placeholder="Ej: OFERTA DESTACADA">
+                </div>
+            </div>
+
+            <div class="edicion-form-group">
+                <label for="editProdDescripcion">Descripción</label>
+                <textarea id="editProdDescripcion" name="descripcion" rows="2" placeholder="Opcional"></textarea>
+            </div>
+
+            <div class="edicion-form-group">
+                <label for="editProdImagen">Imagen principal</label>
+                <input type="file" id="editProdImagen" name="imagen" accept="image/*">
+                <div id="editProdImagenPreview" style="margin-top:6px; display:none;">
+                    <img id="editProdImagenPreviewImg" src="" alt="Vista previa" style="height:56px; border-radius:6px; border:1px solid #ddd;">
+                </div>
+            </div>
+
+            <label class="edicion-checkbox-row">
+                <input type="checkbox" id="editProdDestacado" name="destacado">
+                Destacado (aparece en Ofertas / Destacados)
+            </label>
+            <label class="edicion-checkbox-row">
+                <input type="checkbox" id="editProdActivo" name="activo" checked>
+                Visible en la tienda
+            </label>
+
+            <div class="edicion-modal-footer">
+                <button type="button" class="edicion-btn-cancel" onclick="cerrarModalProducto()">Cancelar</button>
+                <button type="submit" id="btnGuardarProducto" class="edicion-btn-submit">Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Confirmación Rápida (Pausar / Eliminar) -->
+<div id="modalConfirmarAccion" class="edicion-modal-overlay" onclick="cerrarModalConfirmacion()">
+    <div class="edicion-modal-card" onclick="event.stopPropagation()" style="max-width: 370px;">
+        <div class="edicion-modal-header">
+            <h3 id="confirmTitulo">Confirmar acción</h3>
+            <button type="button" class="edicion-modal-close" onclick="cerrarModalConfirmacion()">&times;</button>
+        </div>
+        <p id="confirmMensaje" style="font-size: 0.9rem; color: #2d3436; margin-bottom: 16px;"></p>
+        <div class="edicion-modal-footer">
+            <button type="button" class="edicion-btn-cancel" onclick="cerrarModalConfirmacion()">Cancelar</button>
+            <button type="button" id="btnConfirmarAccion" class="edicion-btn-submit">Confirmar</button>
+        </div>
+    </div>
+</div>
+
+<!-- Drawer de Métricas (solo visible en Modo Edición) -->
+<div id="drawerMetricas" class="metricas-drawer-overlay" onclick="cerrarDrawerMetricas()">
+    <div class="metricas-drawer" onclick="event.stopPropagation()">
+        <div class="edicion-modal-header">
+            <h3>📊 Métricas del Negocio</h3>
+            <button type="button" class="edicion-modal-close" onclick="cerrarDrawerMetricas()">&times;</button>
+        </div>
+        <div id="metricasContenido">
+            <p style="font-size:0.86rem; color:#636e72;">Cargando métricas...</p>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div id="edicionToast" class="edicion-toast"></div>
+
+{% if modo_edicion %}
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+{% endif %}
+
+<script>
+    window.VITALE_EDICION = {
+        puedeEditar: {{ puede_editar|yesno:"true,false" }},
+        modoEdicion: {{ modo_edicion|yesno:"true,false" }},
+        urls: {
+            login: "{% url 'edicion_login' %}",
+            toggle: "{% url 'edicion_toggle' %}",
+            crear: "{% url 'edicion_producto_crear' %}",
+            reordenar: "{% url 'edicion_productos_reordenar' %}",
+            metricas: "{% url 'edicion_metricas' %}",
+            editarBase: "/edicion/productos/",
+        }
+    };
+
+    if (window.VITALE_EDICION.modoEdicion) {
+        document.body.classList.add('modo-edicion-activo');
+    }
+
+    function obtenerCsrfToken() {
+        const input = document.querySelector('#vitale-csrf-holder input[name="csrfmiddlewaretoken"]');
+        if (input && input.value) return input.value;
+        const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        return match ? decodeURIComponent(match[1]) : '';
+    }
+
+    function mostrarToastEdicion(msg) {
+        const toast = document.getElementById('edicionToast');
+        if (!toast) return;
+        toast.textContent = msg;
+        toast.style.display = 'block';
+        clearTimeout(window._toastTimer);
+        window._toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 2400);
+    }
+
+    function toggleModoEdicionDesdeLogo(event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        if (!window.VITALE_EDICION.puedeEditar) {
+            abrirModalAuth();
+            return;
+        }
+        fetch(window.VITALE_EDICION.urls.toggle, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': obtenerCsrfToken(),
+            },
+            body: JSON.stringify({})
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.ok) {
+                window.location.reload();
+            } else if (data.requires_auth) {
+                abrirModalAuth();
+            }
+        });
+    }
+
+    function salirModoEdicion() {
+        fetch(window.VITALE_EDICION.urls.toggle, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': obtenerCsrfToken(),
+            },
+            body: JSON.stringify({ activo: false })
+        }).then(() => window.location.reload());
+    }
+
+    function abrirModalAuth() {
+        const err = document.getElementById('authEdicionError');
+        if (err) { err.style.display = 'none'; err.textContent = ''; }
+        document.getElementById('modalAuthEdicion').classList.add('abierto');
+        const userInput = document.getElementById('authUsername');
+        if (userInput) setTimeout(() => userInput.focus(), 50);
+    }
+
+    function cerrarModalAuth() {
+        document.getElementById('modalAuthEdicion').classList.remove('abierto');
+    }
+
+    function enviarLoginEdicion(event) {
+        event.preventDefault();
+        const username = document.getElementById('authUsername').value.trim();
+        const password = document.getElementById('authPassword').value;
+        const err = document.getElementById('authEdicionError');
+        err.style.display = 'none';
+
+        fetch(window.VITALE_EDICION.urls.login, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': obtenerCsrfToken(),
+            },
+            body: JSON.stringify({ username, password })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.ok) {
+                window.location.reload();
+            } else {
+                err.textContent = data.error || 'Credenciales inválidas.';
+                err.style.display = 'block';
+            }
+        })
+        .catch(() => {
+            err.textContent = 'Error de conexión al validar.';
+            err.style.display = 'block';
+        });
+    }
+
+    /* --- Modales de Producto, Menú 3 puntos, Métricas y D&D --- */
+    function cerrarMenusTresPuntos() {
+        document.querySelectorAll('.menu-tres-puntos.abierto').forEach(m => m.classList.remove('abierto'));
+    }
+    document.addEventListener('click', cerrarMenusTresPuntos);
+
+    function toggleMenuTresPuntos(btn, event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        const menu = btn.nextElementSibling;
+        const estabaAbierto = menu && menu.classList.contains('abierto');
+        cerrarMenusTresPuntos();
+        if (menu && !estabaAbierto) menu.classList.add('abierto');
+    }
+
+    function abrirModalProducto(prod) {
+        const modal = document.getElementById('modalProductoEdicion');
+        if (!modal) return;
+        const err = document.getElementById('prodEdicionError');
+        err.style.display = 'none';
+        document.getElementById('formProductoEdicion').reset();
+
+        const previewWrap = document.getElementById('editProdImagenPreview');
+        const previewImg = document.getElementById('editProdImagenPreviewImg');
+
+        if (prod) {
+            document.getElementById('modalProductoTitulo').textContent = 'Editar Producto';
+            document.getElementById('editProdId').value = prod.id;
+            document.getElementById('editProdNombre').value = prod.nombre || prod.titulo || '';
+            document.getElementById('editProdPrecio').value = prod.precio_raw != null ? prod.precio_raw : '';
+            document.getElementById('editProdStock').value = prod.stock != null ? prod.stock : 0;
+            if (prod.categoria_id) document.getElementById('editProdCategoria').value = String(prod.categoria_id);
+            document.getElementById('editProdEtiqueta').value = prod.etiqueta_promo || prod.badge || '';
+            document.getElementById('editProdDescripcion').value = prod.descripcion || '';
+            document.getElementById('editProdDestacado').checked = Boolean(prod.destacado);
+            document.getElementById('editProdActivo').checked = prod.activo !== false;
+            if (prod.imagen) {
+                previewImg.src = prod.imagen.startsWith('/') || prod.imagen.startsWith('http') ? prod.imagen : '/media/' + prod.imagen;
+                previewWrap.style.display = 'block';
+            } else {
+                previewWrap.style.display = 'none';
+            }
+        } else {
+            document.getElementById('modalProductoTitulo').textContent = 'Agregar Producto';
+            document.getElementById('editProdId').value = '';
+            document.getElementById('editProdStock').value = 0;
+            document.getElementById('editProdActivo').checked = true;
+            document.getElementById('editProdDestacado').checked = false;
+            previewWrap.style.display = 'none';
+        }
+        modal.classList.add('abierto');
+    }
+
+    function cerrarModalProducto() {
+        const modal = document.getElementById('modalProductoEdicion');
+        if (modal) modal.classList.remove('abierto');
+    }
+
+    function abrirEditarPorId(id, event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        cerrarMenusTresPuntos();
+        const prod = window.obtenerProductoPorId ? window.obtenerProductoPorId(id) : null;
+        if (prod) abrirModalProducto(prod);
+    }
+
+    function guardarProductoEdicion(event) {
+        event.preventDefault();
+        const id = document.getElementById('editProdId').value;
+        const esNuevo = !id;
+        const url = esNuevo
+            ? window.VITALE_EDICION.urls.crear
+            : `${window.VITALE_EDICION.urls.editarBase}${id}/editar/`;
+
+        const form = document.getElementById('formProductoEdicion');
+        const fd = new FormData(form);
+        fd.set('destacado', document.getElementById('editProdDestacado').checked ? 'true' : 'false');
+        fd.set('activo', document.getElementById('editProdActivo').checked ? 'true' : 'false');
+
+        const err = document.getElementById('prodEdicionError');
+        err.style.display = 'none';
+
+        fetch(url, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': obtenerCsrfToken() },
+            body: fd,
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (!data.ok) {
+                err.textContent = data.error || 'No se pudo guardar el producto.';
+                err.style.display = 'block';
+                return;
+            }
+            cerrarModalProducto();
+            if (window.onProductoGuardado) {
+                window.onProductoGuardado(data.producto, data.promo, esNuevo);
+            }
+            mostrarToastEdicion(esNuevo ? 'Producto agregado al final' : 'Producto actualizado');
+        })
+        .catch(() => {
+            err.textContent = 'Error de red al guardar.';
+            err.style.display = 'block';
+        });
+    }
+
+    let _accionConfirmPendiente = null;
+    function abrirModalConfirmacion(titulo, mensaje, textoBtn, onConfirm) {
+        document.getElementById('confirmTitulo').textContent = titulo;
+        document.getElementById('confirmMensaje').textContent = mensaje;
+        const btn = document.getElementById('btnConfirmarAccion');
+        btn.textContent = textoBtn || 'Confirmar';
+        _accionConfirmPendiente = onConfirm;
+        btn.onclick = () => {
+            if (_accionConfirmPendiente) _accionConfirmPendiente();
+            cerrarModalConfirmacion();
+        };
+        document.getElementById('modalConfirmarAccion').classList.add('abierto');
+    }
+
+    function cerrarModalConfirmacion() {
+        const modal = document.getElementById('modalConfirmarAccion');
+        if (modal) modal.classList.remove('abierto');
+        _accionConfirmPendiente = null;
+    }
+
+    function confirmarPausarProducto(id, estaActivo, event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        cerrarMenusTresPuntos();
+        const verbo = estaActivo ? 'Pausar' : 'Activar';
+        abrirModalConfirmacion(
+            `${verbo} producto`,
+            estaActivo
+                ? '¿Querés pausar este producto? Dejará de mostrarse a los clientes.'
+                : '¿Querés volver a activar este producto en la tienda?',
+            verbo,
+            () => {
+                fetch(`${window.VITALE_EDICION.urls.editarBase}${id}/estado/`, {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': obtenerCsrfToken() },
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok && window.onProductoEstadoCambiado) {
+                        window.onProductoEstadoCambiado(data.producto);
+                        mostrarToastEdicion(data.activo ? 'Producto activado' : 'Producto pausado');
+                    }
+                });
+            }
+        );
+    }
+
+    function confirmarEliminarProducto(id, nombre, event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        cerrarMenusTresPuntos();
+        abrirModalConfirmacion(
+            'Eliminar producto',
+            `¿Seguro que querés eliminar "${nombre}"? Esta acción no se puede deshacer.`,
+            'Eliminar',
+            () => {
+                fetch(`${window.VITALE_EDICION.urls.editarBase}${id}/eliminar/`, {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': obtenerCsrfToken() },
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok && window.onProductoEliminado) {
+                        window.onProductoEliminado(data.id);
+                        mostrarToastEdicion('Producto eliminado');
+                    }
+                });
+            }
+        );
+    }
+
+    function guardarOrdenProductos(ids) {
+        if (!ids || !ids.length) return;
+        fetch(window.VITALE_EDICION.urls.reordenar, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': obtenerCsrfToken(),
+            },
+            body: JSON.stringify({ ids }),
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.ok) {
+                if (window.onOrdenActualizado) window.onOrdenActualizado(data.orden);
+                mostrarToastEdicion('Orden guardado');
+            }
+        });
+    }
+
+    function abrirDrawerMetricas() {
+        const drawer = document.getElementById('drawerMetricas');
+        const cont = document.getElementById('metricasContenido');
+        if (!drawer || !cont) return;
+        drawer.classList.add('abierto');
+        cont.innerHTML = '<p style="font-size:0.86rem; color:#636e72;">Cargando métricas...</p>';
+
+        fetch(window.VITALE_EDICION.urls.metricas)
+            .then(r => r.json())
+            .then(data => {
+                if (!data.ok) {
+                    cont.innerHTML = '<p style="color:#d63031;">No se pudieron cargar las métricas.</p>';
+                    return;
+                }
+                const masVendidosHtml = data.mas_vendidos.length
+                    ? data.mas_vendidos.map(m => `<li><span>${m.nombre}</span><strong>${m.unidades} u. (${m.recaudado})</strong></li>`).join('')
+                    : '<li><span style="color:#636e72;">Sin ventas registradas aún</span></li>';
+
+                const bajoStockHtml = data.bajo_stock.length
+                    ? data.bajo_stock.map(b => `<li><span>${b.nombre}</span><span class="stock-alerta-pill">Stock: ${b.stock}</span></li>`).join('')
+                    : '<li><span style="color:#27ae60;">Sin alertas de bajo stock</span></li>';
+
+                cont.innerHTML = `
+                    <div class="metricas-grid">
+                        <div class="metrica-card">
+                            <div class="label">Ventas hoy</div>
+                            <div class="valor">${data.ventas_hoy.total}</div>
+                            <div class="sub">${data.ventas_hoy.cantidad} pedido(s)</div>
+                        </div>
+                        <div class="metrica-card">
+                            <div class="label">Ventas del mes</div>
+                            <div class="valor">${data.ventas_mes.total}</div>
+                            <div class="sub">${data.ventas_mes.cantidad} pedido(s)</div>
+                        </div>
+                        <div class="metrica-card">
+                            <div class="label">Total recaudado</div>
+                            <div class="valor">${data.total_recaudado}</div>
+                            <div class="sub">Pagados + entregados</div>
+                        </div>
+                        <div class="metrica-card">
+                            <div class="label">Visitas tienda</div>
+                            <div class="valor">${data.total_visitas}</div>
+                            <div class="sub">Acumulado</div>
+                        </div>
+                    </div>
+                    <h4 style="font-size:0.86rem; margin-bottom:6px;">Pedidos por estado</h4>
+                    <ul class="metricas-lista">
+                        <li><span>Pendientes de pago</span><strong>${data.pedidos.pendientes}</strong></li>
+                        <li><span>Pagados</span><strong>${data.pedidos.pagados}</strong></li>
+                        <li><span>Entregados</span><strong>${data.pedidos.entregados}</strong></li>
+                    </ul>
+                    <h4 style="font-size:0.86rem; margin-bottom:6px;">Productos más vendidos</h4>
+                    <ul class="metricas-lista">${masVendidosHtml}</ul>
+                    <h4 style="font-size:0.86rem; margin-bottom:6px;">Alertas de bajo stock (&le; ${data.umbral_stock})</h4>
+                    <ul class="metricas-lista">${bajoStockHtml}</ul>
+                `;
+            })
+            .catch(() => {
+                cont.innerHTML = '<p style="color:#d63031;">Error de conexión.</p>';
+            });
+    }
+
+    function cerrarDrawerMetricas() {
+        const drawer = document.getElementById('drawerMetricas');
+        if (drawer) drawer.classList.remove('abierto');
+    }
+</script>

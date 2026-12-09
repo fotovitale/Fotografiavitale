@@ -156,6 +156,12 @@ class Producto(models.Model):
         blank=True,
         help_text='Ej: "OFERTA DESTACADA", "COMBO TECH".',
     )
+    orden = models.PositiveIntegerField(
+        "orden",
+        default=0,
+        db_index=True,
+        help_text="Posición en el catálogo y carruseles (menor = primero).",
+    )
     requiere_fotos = models.BooleanField(
         "requiere fotos",
         default=False,
@@ -181,10 +187,10 @@ class Producto(models.Model):
     class Meta:
         verbose_name = "producto"
         verbose_name_plural = "productos"
-        ordering = ["-destacado", "-id"]
+        ordering = ["orden", "-id"]
         indexes = [
             models.Index(fields=["activo", "categoria"]),
-            models.Index(fields=["-destacado", "-id"]),
+            models.Index(fields=["orden", "-id"]),
         ]
 
 
@@ -196,6 +202,9 @@ class Producto(models.Model):
             self.slug = generar_slug_unico(self, self.nombre)
         if self.sku == "":
             self.sku = None  # Evita choques de unicidad con SKU vacíos.
+        if self._state.adding and self.orden == 0:
+            max_orden = Producto.objects.aggregate(m=models.Max("orden"))["m"] or 0
+            self.orden = max_orden + 1
         super().save(*args, **kwargs)
 
     def clean(self):
