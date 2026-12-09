@@ -106,43 +106,13 @@ def _serializar_producto(producto):
     }
 
 
-def index(request):
-    """Página de inicio (landing / index)."""
-    # Si Mercado Pago redirige a la raíz tras un pago aprobado (fallback de URLs anteriores)
-    collection_status = request.GET.get("collection_status") or request.GET.get("status")
-    if collection_status == "approved" and (request.GET.get("external_reference") or request.GET.get("preference_id")):
-        from django.urls import reverse
-        query_string = request.META.get("QUERY_STRING", "")
-        return redirect(f"{reverse('pago_exitoso')}?{query_string}")
-
-    promos_qs = (
-        Producto.objects.filter(activo=True, destacado=True)
-        .select_related("categoria")
-        .prefetch_related("imagenes")
-    )
-    if not promos_qs.exists():
-        # Fallback a los últimos 6 productos si no hay ninguno marcado como destacado
-        promos_qs = (
-            Producto.objects.filter(activo=True)
-            .select_related("categoria")
-            .prefetch_related("imagenes")[:6]
-        )
-
-    promos_data = [_serializar_promo(p, i) for i, p in enumerate(promos_qs)]
-
-    context = {
-        "promos": promos_data,
-        "promos_json": json.dumps(promos_data, ensure_ascii=False),
-        "numero_wsp": NUMERO_WSP,
-        "total_items_carrito": _obtener_total_items_carrito(request),
-    }
-    return render(request, "index.html", context)
-
-
-def catalogo(request):
-    """Página completa del catálogo interactivo."""
+def _construir_contexto_tienda_unificada(request):
+    """
+    Construye el contexto completo de la tienda unificada (Hero + Rubros + Catálogo + Promos)
+    utilizado tanto en la portada `/` (`index.html`) como en `/catalogo/` (`catalogo.html`).
+    """
     categorias = Categoria.objects.filter(activa=True).order_by("orden", "nombre")
-    
+
     productos_qs = (
         Producto.objects.filter(activo=True)
         .select_related("categoria")
@@ -158,16 +128,15 @@ def catalogo(request):
     )
     if not promos_qs.exists():
         promos_qs = productos_qs.filter(precio__isnull=False)[:6]
+    if not promos_qs.exists():
+        promos_qs = productos_qs[:6]
 
     productos_data = [_serializar_producto(p) for p in productos_qs]
     promos_data = [_serializar_promo(p, i) for i, p in enumerate(promos_qs)]
 
-    # Interceptar código postal para cotización de Envíopack (GET o POST)
     codigo_postal = request.POST.get("codigo_postal") or request.GET.get("codigo_postal")
     opciones_envio = None
 
-    # TODO: El modelo Producto aún no tiene campos de peso y dimensiones (peso, alto, ancho, largo).
-    # Temporalmente se usan valores por defecto: peso=1, alto=10, ancho=10, largo=10.
     peso_envio = 1.0
     alto_envio = 10.0
     ancho_envio = 10.0
@@ -183,7 +152,7 @@ def catalogo(request):
             largo=largo_envio,
         )
 
-    context = {
+    return {
         "categorias": categorias,
         "productos": productos_qs,
         "productos_json": json.dumps(productos_data, ensure_ascii=False),
@@ -195,6 +164,23 @@ def catalogo(request):
         "opciones_envio": opciones_envio,
         "total_items_carrito": _obtener_total_items_carrito(request),
     }
+
+
+def index(request):
+    """Portada principal unificada con el catálogo interactivo Mobile-First (`/`)."""
+    # Si Mercado Pago redirige a la raíz tras un pago aprobado (fallback de URLs anteriores)
+    collection_status = request.GET.get("collection_status") or request.GET.get("status")
+    if collection_status == "approved" and (request.GET.get("external_reference") or request.GET.get("preference_id")):
+        query_string = request.META.get("QUERY_STRING", "")
+        return redirect(f"{reverse('pago_exitoso')}?{query_string}")
+
+    context = _construir_contexto_tienda_unificada(request)
+    return render(request, "index.html", context)
+
+
+def catalogo(request):
+    """Ruta compatible del catálogo (`/catalogo/`) renderizando la misma experiencia unificada."""
+    context = _construir_contexto_tienda_unificada(request)
     return render(request, "catalogo.html", context)
 
 

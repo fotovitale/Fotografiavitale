@@ -934,6 +934,90 @@
             .btn-mercadopago-principal { font-size: 1.02rem !important; padding: 14px !important; }
             .btn-whatsapp-secundario { font-size: 0.98rem !important; padding: 12px !important; }
         }
+        /* ======================================================== */
+        /* PULIDO MOBILE-FIRST (360px - 430px)                       */
+        /* ======================================================== */
+        html, body { overflow-x: hidden; max-width: 100%; }
+        .form-group input,
+        .form-group select,
+        .shipping-input-group input { font-size: 16px; }
+        .btn-qty { width: 40px; height: 40px; font-size: 1.1rem; border-radius: 10px; }
+        .btn-delete { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; }
+        .btn-delete:hover { background: #fdf2f2; }
+
+        @media (max-width: 768px) {
+            .main-container { width: 100%; padding: 0 12px; margin: 14px auto 24px; }
+            .page-title { margin-bottom: 14px; }
+            .page-title h2 { font-size: 1.35rem; }
+            .page-title p { font-size: 0.84rem; }
+            .cart-card { padding: 16px 14px !important; border-radius: 16px; }
+            .section-header { margin-bottom: 14px; padding-bottom: 10px; }
+            .section-header-title { font-size: 1rem; flex-wrap: wrap; gap: 8px; }
+            .badge-modalidad { margin-left: 0; }
+
+            /* Tarjeta de producto del carrito: grilla compacta sin textos encimados */
+            .item-row {
+                display: grid !important;
+                grid-template-columns: minmax(0, 1fr) auto;
+                grid-template-areas: "info del" "qty sub";
+                gap: 10px 8px;
+                padding: 12px 0;
+            }
+            .item-info { grid-area: info; min-width: 0; gap: 10px; }
+            .item-info > div { min-width: 0; }
+            .item-img { width: 56px; height: 56px; flex-shrink: 0; }
+            .item-name { font-size: 0.9rem; line-height: 1.3; word-break: break-word; }
+            .item-qty-controls { grid-area: qty; gap: 6px; }
+            .btn-qty { width: 44px; height: 44px; font-size: 1.2rem; }
+            .item-subtotal { grid-area: sub; width: auto !important; text-align: right !important; align-self: center; min-width: 0; font-size: 1.05rem; }
+            .btn-delete { grid-area: del; width: 44px; height: 44px; align-self: start; }
+
+            /* Cotizador MiCorreo */
+            .shipping-form { flex-direction: column; gap: 10px; }
+            .shipping-input-group { min-width: 0; width: 100%; }
+            .shipping-input-group input { min-height: 48px; }
+            .btn-cotizar { width: 100%; justify-content: center; min-height: 48px; }
+            .option-item { padding: 12px; gap: 10px; align-items: flex-start; }
+            .option-item:hover { transform: none; }
+            .option-item-left { min-width: 0; align-items: flex-start; gap: 10px; }
+            .option-carrier { font-size: 0.92rem; line-height: 1.3; }
+            .option-detail { font-size: 0.8rem; }
+            .option-price { font-size: 1rem; }
+
+            /* Formularios de contacto y entrega a 1 columna */
+            .form-grid-2, .form-grid-3 { grid-template-columns: 1fr !important; gap: 12px; }
+            .form-group input, .form-group select { min-height: 48px; }
+
+            /* Medios de pago */
+            .payment-methods-grid { gap: 10px; }
+            .payment-card { padding: 14px 12px; }
+            .payment-card:hover { transform: none; }
+            .payment-card-left { gap: 10px; min-width: 0; }
+            .payment-brand-icon { width: 38px; height: 38px; }
+            .payment-title { font-size: 0.96rem; }
+            .payment-desc { font-size: 0.8rem; }
+            .badge-gocuotas-promo { white-space: normal; line-height: 1.3; }
+            .gocuotas-live-box { display: flex; width: 100%; }
+
+            /* Resumen y botón principal fijo al alcance del pulgar */
+            .totals-summary { padding: 16px; margin-top: 18px; }
+            .totals-row { font-size: 0.9rem; gap: 10px; }
+            .totals-row.final { font-size: 1.15rem; }
+            .checkout-actions-container {
+                position: sticky;
+                bottom: 0;
+                z-index: 20;
+                background: #ffffff;
+                margin: 18px -14px -16px;
+                padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+                border-top: 1px solid var(--card-border);
+                box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.06);
+                border-radius: 0 0 16px 16px;
+                gap: 8px;
+            }
+            .btn-mercadopago-principal { min-height: 52px; }
+            .btn-whatsapp-secundario { min-height: 46px; }
+        }
     </style>
 </head>
 <body>
@@ -952,8 +1036,7 @@
             </a>
         </div>
         <div class="nav-right-container">
-            <a href="{% url 'inicio' %}" class="nav-link"><i class="fa-solid fa-house"></i> Inicio</a>
-            <a href="{% url 'catalogo' %}" class="nav-link"><i class="fa-solid fa-store"></i> Catálogo</a>
+            <a href="{% url 'inicio' %}" class="nav-link"><i class="fa-solid fa-store"></i> Seguir comprando</a>
             {% if request.user.is_authenticated %}
                 <a href="{% url 'perfil' %}" class="nav-link" title="Mi Cuenta"><i class="fa-solid fa-user"></i> Mi Perfil</a>
                 <a href="{% url 'logout' %}" class="nav-link" title="Cerrar sesión"><i class="fa-solid fa-arrow-right-from-bracket"></i> Salir</a>
