@@ -546,19 +546,23 @@
         .compact-hero {
             margin: 4px 0 10px;
             border-radius: var(--radius-lg);
-            background:
-                radial-gradient(circle at 88% 20%, rgba(227, 35, 34, 0.36) 0%, transparent 52%),
-                linear-gradient(135deg, #16161a 0%, #26262c 100%);
+            background-color: #16161a;
+            background-image:
+                linear-gradient(180deg, rgba(15, 15, 18, 0.58) 0%, rgba(15, 15, 18, 0.88) 100%),
+                url("{% static 'banner-local.jpg.jpeg' %}");
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
             color: #ffffff;
-            padding: 14px 16px;
+            padding: 22px 16px;
             position: relative;
             overflow: hidden;
             box-shadow: 0 8px 22px rgba(20, 20, 22, 0.14);
             display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            max-height: 190px;
+            align-items: flex-end;
+            justify-content: flex-start;
+            min-height: 156px;
+            max-height: 210px;
         }
 
         .hero-copy {
@@ -571,51 +575,63 @@
             display: inline-flex;
             align-items: center;
             gap: 5px;
-            background: rgba(227, 35, 34, 0.22);
-            border: 1px solid rgba(227, 35, 34, 0.5);
-            color: #fecaca;
+            background: rgba(15, 15, 18, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            color: #f4f4f5;
             font-size: 0.68rem;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.6px;
-            padding: 3px 9px;
+            padding: 3px 10px;
             border-radius: 999px;
-            margin-bottom: 6px;
+            margin-bottom: 8px;
+        }
+
+        .hero-eyebrow i {
+            color: #f87171;
         }
 
         .hero-title {
-            font-size: 1.12rem;
+            font-size: 1.18rem;
             font-weight: 800;
-            line-height: 1.22;
-            margin-bottom: 8px;
+            line-height: 1.24;
+            margin-bottom: 0;
             color: #ffffff;
-            letter-spacing: -0.2px;
+            letter-spacing: -0.02em;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+            max-width: 580px;
         }
 
-        .hero-benefits {
+        .hero-benefits-strip {
             display: flex;
             flex-wrap: wrap;
-            gap: 6px;
             align-items: center;
+            justify-content: space-between;
+            gap: 8px 14px;
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 9px 14px;
+            margin-bottom: 12px;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
         }
 
-        .benefit-chip {
+        .benefit-item {
             display: inline-flex;
             align-items: center;
-            gap: 5px;
-            font-size: 0.71rem;
+            gap: 7px;
+            font-size: 0.76rem;
             font-weight: 600;
-            padding: 4px 9px;
-            border-radius: 8px;
-            background: rgba(255, 255, 255, 0.1);
-            color: #f4f4f5;
-            white-space: nowrap;
+            color: var(--text-main);
+            line-height: 1.25;
         }
 
-        .benefit-chip.highlight-go {
-            background: linear-gradient(135deg, rgba(238, 42, 123, 0.92), rgba(194, 24, 91, 0.92));
-            color: #ffffff;
-            font-weight: 700;
+        .benefit-item i {
+            color: var(--primary);
+            font-size: 0.85rem;
+            flex-shrink: 0;
         }
 
         /* =========================================================
@@ -733,9 +749,14 @@
         }
 
         .cat-carousel-section {
-            margin-bottom: 24px;
+            margin-top: 22px;
+            margin-bottom: 26px;
             max-width: 100%;
             overflow: hidden;
+        }
+
+        .cat-carousel-section:first-child {
+            margin-top: 6px;
         }
 
         .cat-carousel-header {
@@ -743,27 +764,43 @@
             align-items: center;
             justify-content: space-between;
             gap: 10px;
-            margin-bottom: 8px;
+            margin-bottom: 12px;
         }
 
         .cat-carousel-title {
-            font-size: 1.02rem;
+            font-size: 1.42rem;
             font-weight: 800;
             color: var(--text-main);
             display: inline-flex;
             align-items: center;
-            gap: 7px;
+            gap: 10px;
             min-width: 0;
-            letter-spacing: -0.2px;
+            letter-spacing: -0.02em;
+            line-height: 1.18;
         }
 
-        .cat-carousel-title i {
-            color: var(--primary);
-            font-size: 0.94rem;
+        .cat-title-accent {
+            width: 4px;
+            height: 1.2em;
+            border-radius: 999px;
+            background: var(--primary);
             flex-shrink: 0;
         }
 
-        .cat-carousel-title span {
+        .cat-title-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: var(--primary-soft);
+            color: var(--primary);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            flex-shrink: 0;
+        }
+
+        .cat-carousel-title span.cat-title-text {
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -1848,14 +1885,23 @@
                 display: inline;
             }
             .compact-hero {
-                padding: 22px 28px;
-                max-height: 210px;
+                padding: 28px 32px;
+                min-height: 196px;
+                max-height: 230px;
             }
             .hero-title {
-                font-size: 1.55rem;
+                font-size: 1.58rem;
+            }
+            .hero-benefits-strip {
+                justify-content: flex-start;
+                gap: 10px 28px;
+                padding: 11px 18px;
+            }
+            .benefit-item {
+                font-size: 0.82rem;
             }
             .cat-carousel-title {
-                font-size: 1.18rem;
+                font-size: 1.52rem;
             }
             .cat-carousel-track {
                 gap: 14px;
@@ -1933,6 +1979,10 @@
             }
             .cat-carousel-section {
                 overflow: visible;
+                margin-top: 28px;
+            }
+            .cat-carousel-title {
+                font-size: 1.65rem;
             }
             .cat-carousel-track {
                 gap: 16px;
@@ -1970,7 +2020,7 @@
             <div class="desktop-nav-search">
                 <div class="search-input-wrap">
                     <i class="fa-solid fa-magnifying-glass search-icon"></i>
-                    <input type="search" id="buscadorDesktop" class="search-input-field" placeholder="Buscar cámaras, impresiones, tecnología, outdoor..." autocomplete="off" aria-label="Buscar productos">
+                    <input type="search" id="buscadorDesktop" class="search-input-field" placeholder="Buscar productos, revelado, tecnología, camping, pesca..." autocomplete="off" aria-label="Buscar productos">
                 </div>
             </div>
 
@@ -2079,7 +2129,7 @@
     <div class="mobile-search-strip">
         <div class="search-input-wrap">
             <i class="fa-solid fa-magnifying-glass search-icon"></i>
-            <input type="search" id="buscador" class="search-input-field" placeholder="Buscar productos, fotos, gaming, outdoor..." autocomplete="off" aria-label="Buscar productos">
+            <input type="search" id="buscador" class="search-input-field" placeholder="Buscar productos, revelado, tecnología, camping, pesca..." autocomplete="off" aria-label="Buscar productos">
             <button type="button" class="search-clear-btn" id="btnLimpiarBusqueda" onclick="limpiarBusqueda()" aria-label="Limpiar búsqueda">
                 <i class="fa-solid fa-circle-xmark"></i>
             </button>
@@ -2090,15 +2140,17 @@
         <!-- 4. HERO / BANNER COMPACTO (único H1 para SEO + foco inmediato en tienda) -->
         <section class="compact-hero" aria-label="Presentación de la tienda">
             <div class="hero-copy">
-                <span class="hero-eyebrow"><i class="fa-solid fa-store"></i> Tienda Oficial · San Martín, Mza</span>
-                <h1 class="hero-title">Fotografía, Tecnología y Outdoor al instante</h1>
-                <div class="hero-benefits">
-                    <span class="benefit-chip highlight-go"><i class="fa-solid fa-bolt"></i> 4 cuotas s/interés c/ Débito</span>
-                    <span class="benefit-chip"><i class="fa-solid fa-credit-card"></i> Mercado Pago</span>
-                    <span class="benefit-chip"><i class="fa-solid fa-truck-fast"></i> Envíos MiCorreo</span>
-                </div>
+                <span class="hero-eyebrow"><i class="fa-solid fa-store"></i> Tienda Oficial · San Martín, Mendoza</span>
+                <h1 class="hero-title">Desde 1943 en San Martín, ahora en tu bolsillo renovada para vos</h1>
             </div>
         </section>
+
+        <!-- TIRA LIMPIA DE BENEFICIOS DEBAJO DEL BANNER -->
+        <div class="hero-benefits-strip" aria-label="Beneficios de compra">
+            <span class="benefit-item"><i class="fa-solid fa-bolt"></i> Hasta 4 cuotas sin interés con débito</span>
+            <span class="benefit-item"><i class="fa-solid fa-credit-card"></i> Mercado Pago</span>
+            <span class="benefit-item"><i class="fa-solid fa-truck-fast"></i> Envíos por MiCorreo</span>
+        </div>
 
         <!-- 5. TIRA HORIZONTAL INTERACTIVA DE RUBROS / CATEGORÍAS -->
         <section class="catalog-controls-wrap" aria-label="Filtros de catálogo">
@@ -2162,7 +2214,7 @@
                         <i class="fa-solid fa-chevron-down inst-chevron"></i>
                     </summary>
                     <div class="inst-body">
-                        Revelado analógico y digital en alta definición, copias Polaroid, fotolibros, cuadros y gigantografías en lona. Contamos con precios por cantidad y atención especial para fotógrafos y eventos.
+                        Revelado químico real de alta durabilidad —colores fieles que no se borran con el tiempo— en todos los tamaños estándar, desde 9x13 hasta 30x40 cm. Imprimimos directo desde tu celular o WhatsApp, hacemos fotos carnet al instante (DNI, pasaporte, licencias y trámites), ampliaciones, marcos y portarretratos, además de digitalización y recuperación de fotos antiguas para que tus recuerdos duren toda la vida.
                         <br>
                         <a href="https://wa.me/{{ numero_wsp }}?text=Hola!%20Quiero%20consultar%20por%20revelado%20e%20impresiones%20de%20laboratorio." target="_blank" rel="noopener noreferrer" class="inst-cta-link">
                             <i class="fa-brands fa-whatsapp" style="color: var(--whatsapp);"></i> Consultar Laboratorio
@@ -2781,8 +2833,9 @@
                 sectionEl.innerHTML = `
                     <div class="cat-carousel-header">
                         <h2 class="cat-carousel-title">
-                            <i class="fa-solid ${sec.icono}"></i>
-                            <span>${sec.titulo}</span>
+                            <span class="cat-title-accent" aria-hidden="true"></span>
+                            <span class="cat-title-icon" aria-hidden="true"><i class="fa-solid ${sec.icono}"></i></span>
+                            <span class="cat-title-text">${sec.titulo}</span>
                         </h2>
                         <button type="button" class="cat-ver-todo-btn" onclick="verTodoCategoria('${sec.slug}')">
                             <span>Ver todo</span>
