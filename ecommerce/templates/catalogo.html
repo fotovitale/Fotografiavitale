@@ -440,9 +440,12 @@
         <div class="catalogo-nav">
             <a href="{% url 'inicio' %}" class="btn-volver"><i class="fa-solid fa-arrow-left"></i> Volver al inicio</a>
             <h1>Catálogo General</h1>
-            <a href="{% url 'inicio' %}" class="logo-mini-nav">
-                <img src="{% static 'logochico3.png' %}" alt="Fotografía Vitale">
-            </a>
+            <div class="vitale-brand-group" style="justify-content: flex-end;">
+                <a href="{% url 'inicio' %}" class="vitale-brand-text" style="font-size: 0.9rem;">Fotografía Vitale</a>
+                <button type="button" class="vitale-logo-v-btn {% if modo_edicion %}edicion-activa{% endif %}" onclick="toggleModoEdicionDesdeLogo(event)" title="Modo Edición" aria-label="Modo Edición">
+                    <img src="{% static 'logochico3.png' %}" alt="V">
+                </button>
+            </div>
         </div>
         <div class="filtros-container">
             <div class="search-orden-row">
@@ -506,12 +509,16 @@
         </div>
     </div>
 
+    {% include "includes/edicion_contexto.html" %}
+
     <script>
         const NUMERO_WSP = "{{ numero_wsp }}";
 
         /* DATOS DINÁMICOS DESDE DJANGO */
-        const promos = {{ promos_json|safe }};
-        const productosTotales = {{ productos_json|safe }};
+        let promos = {{ promos_json|safe }};
+        let productosTotales = {{ productos_json|safe }};
+        let sortableMiniPromos = null;
+        let sortableGrilla = null;
 
         function resolverUrlFoto(url) {
             if (!url) return "{% static 'logochico3.png' %}";
@@ -535,13 +542,30 @@
                 if (seccion) seccion.style.display = 'none';
                 return;
             }
+            if (seccion) seccion.style.display = 'block';
+
+            const enEdicion = window.VITALE_EDICION && window.VITALE_EDICION.modoEdicion;
 
             promos.forEach((promo, i) => {
                 const card = document.createElement('div');
-                card.className = 'mini-promo-card';
+                card.className = 'mini-promo-card' + (enEdicion ? ' edit-card-wrapper' : '') + (promo.activo === false ? ' card-pausada' : '');
+                card.dataset.id = promo.id;
                 card.onclick = () => abrirModalPromo(i);
                 const imgPath = resolverUrlFoto(promo.imagen);
+                const controles = enEdicion ? `
+                    ${promo.activo === false ? '<span class="badge-pausado">Pausado</span>' : ''}
+                    <div class="edit-card-controls" onclick="event.stopPropagation()">
+                        <span class="drag-handle" title="Arrastrar"><i class="fa-solid fa-grip-vertical"></i></span>
+                        <button type="button" class="btn-tres-puntos" onclick="toggleMenuTresPuntos(this, event)" aria-label="Opciones">⋮</button>
+                        <div class="menu-tres-puntos">
+                            <button type="button" onclick="abrirEditarPorId(${promo.id}, event)"><i class="fa-solid fa-pen"></i> Editar</button>
+                            <button type="button" onclick="confirmarPausarProducto(${promo.id}, ${promo.activo !== false}, event)"><i class="fa-solid fa-pause"></i> ${promo.activo === false ? 'Activar' : 'Pausar'}</button>
+                            <button type="button" class="opcion-eliminar" onclick="confirmarEliminarProducto(${promo.id}, '${String(promo.titulo || '').replace(/'/g, "\\'")}', event)"><i class="fa-solid fa-trash"></i> Eliminar</button>
+                        </div>
+                    </div>
+                ` : '';
                 card.innerHTML = `
+                    ${controles}
                     <img src="${imgPath}" alt="${promo.titulo}" class="mini-promo-img">
                     <div class="mini-promo-info">
                         <span class="mini-promo-badge">${promo.badge}</span>
@@ -552,13 +576,28 @@
                 track.appendChild(card);
             });
             marcarCentro();
-            iniciarMiniAuto();
-            const container = document.querySelector('.mini-carousel-container');
-            if (container) {
-                container.addEventListener('mouseenter', pausarMiniAuto);
-                container.addEventListener('mouseleave', iniciarMiniAuto);
-                container.addEventListener('touchstart', pausarMiniAuto);
-                container.addEventListener('touchend', iniciarMiniAuto);
+            if (enEdicion && typeof Sortable !== 'undefined') {
+                pausarMiniAuto();
+                if (sortableMiniPromos) sortableMiniPromos.destroy();
+                sortableMiniPromos = Sortable.create(track, {
+                    animation: 150,
+                    handle: '.drag-handle',
+                    ghostClass: 'sortable-ghost',
+                    chosenClass: 'sortable-chosen',
+                    onEnd: () => {
+                        const ids = Array.from(track.children).map(el => parseInt(el.dataset.id, 10)).filter(Boolean);
+                        guardarOrdenProductos(ids);
+                    }
+                });
+            } else {
+                iniciarMiniAuto();
+                const container = document.querySelector('.mini-carousel-container');
+                if (container) {
+                    container.addEventListener('mouseenter', pausarMiniAuto);
+                    container.addEventListener('mouseleave', iniciarMiniAuto);
+                    container.addEventListener('touchstart', pausarMiniAuto);
+                    container.addEventListener('touchend', iniciarMiniAuto);
+                }
             }
             window.addEventListener('resize', marcarCentro);
         }
@@ -660,13 +699,16 @@
                 return;
             }
 
+            const enEdicion = window.VITALE_EDICION && window.VITALE_EDICION.modoEdicion;
+
             lista.forEach((prod, index) => {
                 const fotos = obtenerListaFotos(prod);
                 const fotoPrincipal = fotos[0] || "{% static 'logochico3.png' %}";
                 const mensajeWsp = encodeURIComponent(`Hola! Quería consultar por disponibilidad y precio de: ${prod.nombre}`);
                 
                 const card = document.createElement('div');
-                card.className = "producto-card";
+                card.className = "producto-card" + (enEdicion ? " edit-card-wrapper" : "") + (prod.activo === false ? " card-pausada" : "");
+                card.dataset.id = prod.id;
 
                 const idUnico = 'img-prod-' + index;
                 const fotosData = encodeURIComponent(JSON.stringify(fotos));
@@ -678,7 +720,21 @@
                     `</div>`;
                 }
 
+                const controles = enEdicion ? `
+                    ${prod.activo === false ? '<span class="badge-pausado">Pausado</span>' : ''}
+                    <div class="edit-card-controls" onclick="event.stopPropagation()">
+                        <span class="drag-handle" title="Arrastrar para reordenar"><i class="fa-solid fa-grip-vertical"></i></span>
+                        <button type="button" class="btn-tres-puntos" onclick="toggleMenuTresPuntos(this, event)" aria-label="Opciones">⋮</button>
+                        <div class="menu-tres-puntos">
+                            <button type="button" onclick="abrirEditarPorId(${prod.id}, event)"><i class="fa-solid fa-pen"></i> Editar</button>
+                            <button type="button" onclick="confirmarPausarProducto(${prod.id}, ${prod.activo !== false}, event)"><i class="fa-solid fa-pause"></i> ${prod.activo === false ? 'Activar' : 'Pausar'}</button>
+                            <button type="button" class="opcion-eliminar" onclick="confirmarEliminarProducto(${prod.id}, '${String(prod.nombre || '').replace(/'/g, "\\'")}', event)"><i class="fa-solid fa-trash"></i> Eliminar</button>
+                        </div>
+                    </div>
+                ` : '';
+
                 card.innerHTML = `
+                    ${controles}
                     <div>
                         <div class="img-card-container">
                             <img id="${idUnico}" class="img-principal" src="${fotoPrincipal}" alt="${prod.nombre}" data-fotos="${fotosData}" data-foto-index="0" onclick="abrirZoomProducto(this)">
@@ -696,6 +752,20 @@
                 `;
                 grilla.appendChild(card);
             });
+
+            if (enEdicion && typeof Sortable !== 'undefined') {
+                if (sortableGrilla) sortableGrilla.destroy();
+                sortableGrilla = Sortable.create(grilla, {
+                    animation: 150,
+                    handle: '.drag-handle',
+                    ghostClass: 'sortable-ghost',
+                    chosenClass: 'sortable-chosen',
+                    onEnd: () => {
+                        const ids = Array.from(grilla.children).map(el => parseInt(el.dataset.id, 10)).filter(Boolean);
+                        guardarOrdenProductos(ids);
+                    }
+                });
+            }
         }
 
         function seleccionarThumb(thumbElement, idImgPrincipal, nuevaRuta, indiceFoto) {
@@ -738,9 +808,9 @@
 
             if (criterioOrden === 'predeterminado') {
                 filtrados.sort((a, b) => {
-                    const destA = a.destacado ? 1 : 0;
-                    const destB = b.destacado ? 1 : 0;
-                    if (destB !== destA) return destB - destA;
+                    const ordA = a.orden ?? 0;
+                    const ordB = b.orden ?? 0;
+                    if (ordA !== ordB) return ordA - ordB;
                     return b.id - a.id;
                 });
             } else if (criterioOrden === 'nombre-asc') filtrados.sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -821,6 +891,54 @@
 
             renderizar(productosTotales);
         });
+
+        window.obtenerProductoPorId = function(id) {
+            return productosTotales.find(p => p.id === id) || promos.find(p => p.id === id) || null;
+        };
+
+        window.onProductoGuardado = function(prod, promo, esNuevo) {
+            if (esNuevo) {
+                productosTotales.push(prod);
+                if (prod.destacado && promo) promos.push(promo);
+            } else {
+                const idx = productosTotales.findIndex(p => p.id === prod.id);
+                if (idx >= 0) productosTotales[idx] = prod;
+                else productosTotales.push(prod);
+
+                const pIdx = promos.findIndex(p => p.id === prod.id);
+                if (prod.destacado && promo) {
+                    if (pIdx >= 0) promos[pIdx] = promo;
+                    else promos.push(promo);
+                } else if (pIdx >= 0) {
+                    promos.splice(pIdx, 1);
+                }
+            }
+            initMiniPromos();
+            aplicarFiltros();
+        };
+
+        window.onProductoEstadoCambiado = function(prod) {
+            const idx = productosTotales.findIndex(p => p.id === prod.id);
+            if (idx >= 0) productosTotales[idx] = prod;
+            const p = promos.find(x => x.id === prod.id);
+            if (p) p.activo = prod.activo;
+            initMiniPromos();
+            aplicarFiltros();
+        };
+
+        window.onProductoEliminado = function(id) {
+            productosTotales = productosTotales.filter(p => p.id !== id);
+            promos = promos.filter(p => p.id !== id);
+            initMiniPromos();
+            aplicarFiltros();
+        };
+
+        window.onOrdenActualizado = function(ordenList) {
+            if (!Array.isArray(ordenList)) return;
+            const map = new Map(ordenList.map(o => [o.id, o.orden]));
+            productosTotales.forEach(p => { if (map.has(p.id)) p.orden = map.get(p.id); });
+            promos.forEach(p => { if (map.has(p.id)) p.orden = map.get(p.id); });
+        };
     </script>
 </body>
 </html>
