@@ -456,7 +456,7 @@ def carrito(request):
     mensaje_wsp = "\n".join(lineas_wsp)
 
     gocuotas_habilitado = GoCuotasService().tiene_credenciales
-    cuota_gocuotas = (total_con_envio / Decimal("4")).quantize(Decimal("1"))
+    cuota_gocuotas = (total_con_envio / Decimal("3")).quantize(Decimal("1"))
 
     context = {
         "items_carrito": items_carrito,

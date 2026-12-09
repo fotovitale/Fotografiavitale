@@ -1462,7 +1462,7 @@
                                     <div class="payment-title-row">
                                         <span class="payment-title">GOcuotas</span>
                                         <span class="badge-gocuotas-promo">
-                                            <i class="fa-solid fa-bolt"></i> Hasta 4 cuotas sin interés con débito
+                                            <i class="fa-solid fa-bolt"></i> Hasta 3 cuotas sin interés con débito
                                         </span>
                                     </div>
                                     <div class="payment-desc">
@@ -1470,7 +1470,7 @@
                                     </div>
                                     <div class="gocuotas-live-box" id="gocuotas-live-box">
                                         <i class="fa-regular fa-calendar-check"></i>
-                                        <span>4 cuotas estimadas de <strong id="gocuotas-cuota-monto">${{ cuota_gocuotas|default:total_con_envio|floatformat:0 }}</strong> sin interés</span>
+                                        <span>3 cuotas estimadas de <strong id="gocuotas-cuota-monto">${{ cuota_gocuotas|default:total_con_envio|floatformat:0 }}</strong> sin interés</span>
                                     </div>
                                 </div>
                             </div>
@@ -1603,7 +1603,7 @@
         function actualizarCuotaGoCuotas(totalMonto) {
             if (!gocuotasCuotaEl) return;
             const totalBase = (typeof totalMonto === "number" && !isNaN(totalMonto)) ? totalMonto : obtenerTotalActual();
-            const valorCuota = Math.round(totalBase / 4);
+            const valorCuota = Math.round(totalBase / 3);
             gocuotasCuotaEl.textContent = formatearPesos(valorCuota);
         }
 

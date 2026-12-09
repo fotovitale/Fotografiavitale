@@ -7,7 +7,7 @@
 
     <!-- Technical SEO -->
     <title>{% block title %}Fotografía Vitale | Tienda Online, Laboratorio, Tecnología y Outdoor{% endblock %}</title>
-    <meta name="description" content="{% block meta_description %}Tienda online de Fotografía Vitale en San Martín, Mendoza. Comprá fotografía, impresiones, tecnología, gaming, camping, caza y pesca con hasta 4 cuotas sin interés con débito y envíos a todo el país.{% endblock %}">
+    <meta name="description" content="{% block meta_description %}Tienda online de Fotografía Vitale en San Martín, Mendoza. Comprá fotografía, impresiones, tecnología, gaming, camping, caza y pesca con hasta 3 cuotas sin interés con débito y envíos a todo el país.{% endblock %}">
     <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{% block canonical_path %}{% url 'inicio' %}{% endblock %}">
 
     <!-- Favicon -->
@@ -20,7 +20,7 @@
     <meta property="og:site_name" content="Fotografía Vitale">
     <meta property="og:locale" content="es_AR">
     <meta property="og:title" content="{% block og_title %}Fotografía Vitale | Tienda Online, Laboratorio y Outdoor{% endblock %}">
-    <meta property="og:description" content="Comprá online en Fotografía Vitale: laboratorio fotográfico, tecnología, camping, pesca y cuchillería. Hasta 4 cuotas sin interés con débito y envíos a todo el país.">
+    <meta property="og:description" content="Comprá online en Fotografía Vitale: laboratorio fotográfico, tecnología, camping, pesca y cuchillería. Hasta 3 cuotas sin interés con débito y envíos a todo el país.">
     <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'Logo2.jpeg' %}">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
@@ -2151,7 +2151,7 @@
 
         <!-- TIRA LIMPIA DE BENEFICIOS DEBAJO DEL BANNER -->
         <div class="hero-benefits-strip" aria-label="Beneficios de compra">
-            <span class="benefit-item"><i class="fa-solid fa-bolt"></i> GOcuotas hasta 4 cuotas sin interés con débito</span>
+            <span class="benefit-item"><i class="fa-solid fa-bolt"></i> GOcuotas hasta 3 cuotas sin interés con débito</span>
             <span class="benefit-item"><i class="fa-solid fa-credit-card"></i> Mercado Pago</span>
             <span class="benefit-item"><i class="fa-solid fa-truck-fast"></i> Envíos con Correo Argentino</span>
         </div>
@@ -2464,7 +2464,7 @@
             const cuotasHTML = (!estaAgotado && prod.precio_num)
                 ? `<div class="qv-installments-pill">
                        <i class="fa-solid fa-bolt"></i>
-                       <span>Hasta <strong>4 cuotas sin interés de ${formatearPesos(prod.precio_num / 4)}</strong> con débito (GOcuotas)</span>
+                       <span>Hasta <strong>3 cuotas sin interés de ${formatearPesos(prod.precio_num / 3)}</strong> con débito (GOcuotas)</span>
                    </div>`
                 : '';
 
@@ -2692,7 +2692,7 @@
             }
 
             const cuotasCardHTML = (!estaAgotado && prod.precio_num)
-                ? `<div class="micro-cuotas">4x ${formatearPesos(prod.precio_num / 4)} s/interés débito</div>`
+                ? `<div class="micro-cuotas">3x ${formatearPesos(prod.precio_num / 3)} s/interés débito</div>`
                 : '';
 
             let ctaHTML = '';

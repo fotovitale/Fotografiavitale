@@ -1182,7 +1182,7 @@ class GoCuotasIntegrationTests(TestCase):
         from django.test import override_settings
         from django.urls import reverse
 
-        # 1. Verificar tarjeta GOcuotas y cálculo de 4 cuotas en carrito.html ($20.000 / 4 = $5.000)
+        # 1. Verificar tarjeta GOcuotas y cálculo de 3 cuotas en carrito.html ($20.000 / 3 = $6.667)
         session = self.client.session
         session["carrito"] = {str(self.producto.id): 1}
         session.save()
@@ -1190,9 +1190,9 @@ class GoCuotasIntegrationTests(TestCase):
         resp_cart = self.client.get(reverse("carrito"))
         self.assertEqual(resp_cart.status_code, 200)
         self.assertContains(resp_cart, "GOcuotas")
-        self.assertContains(resp_cart, "Hasta 4 cuotas sin interés con débito")
+        self.assertContains(resp_cart, "Hasta 3 cuotas sin interés con débito")
         self.assertContains(resp_cart, 'value="gocuotas"')
-        self.assertEqual(resp_cart.context["cuota_gocuotas"], Decimal("5000"))
+        self.assertEqual(resp_cart.context["cuota_gocuotas"], Decimal("6667"))
 
         # 2. Verificar retorno fallido (url_failure) restaura productos al carrito
         pedido_fallido = Pedido.objects.create(
