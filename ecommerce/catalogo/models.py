@@ -190,6 +190,7 @@ class Producto(models.Model):
         ordering = ["orden", "-id"]
         indexes = [
             models.Index(fields=["activo", "categoria"]),
+            models.Index(fields=["-destacado", "-id"]),
             models.Index(fields=["orden", "-id"]),
         ]
 

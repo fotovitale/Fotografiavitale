@@ -24,10 +24,6 @@ class Migration(migrations.Migration):
             name='producto',
             options={'ordering': ['orden', '-id'], 'verbose_name': 'producto', 'verbose_name_plural': 'productos'},
         ),
-        migrations.RemoveIndex(
-            model_name='producto',
-            name='catalogo_pr_destaca_8e0a05_idx',
-        ),
         migrations.AddField(
             model_name='producto',
             name='orden',
