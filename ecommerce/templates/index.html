@@ -618,25 +618,6 @@
             font-weight: 700;
         }
 
-        .hero-visual {
-            width: 72px;
-            height: 72px;
-            border-radius: 14px;
-            overflow: hidden;
-            flex-shrink: 0;
-            border: 1.5px solid rgba(255, 255, 255, 0.16);
-            background: #ffffff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .hero-visual img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-
         /* =========================================================
            5. BARRA TÁCTIL DESLIZABLE DE RUBROS + ORDENAMIENTO
            ========================================================= */
@@ -745,8 +726,186 @@
         }
 
         /* =========================================================
-           6. GRILLA DE PRODUCTOS MOBILE-FIRST (2 COLUMNAS EN MÓVIL)
+           6. CARRUSELES HORIZONTALES ESTILO TIENDANUBE Y GRILLA
            ========================================================= */
+        .vista-carruseles {
+            margin-bottom: 18px;
+        }
+
+        .cat-carousel-section {
+            margin-bottom: 24px;
+            max-width: 100%;
+            overflow: hidden;
+        }
+
+        .cat-carousel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .cat-carousel-title {
+            font-size: 1.02rem;
+            font-weight: 800;
+            color: var(--text-main);
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            min-width: 0;
+            letter-spacing: -0.2px;
+        }
+
+        .cat-carousel-title i {
+            color: var(--primary);
+            font-size: 0.94rem;
+            flex-shrink: 0;
+        }
+
+        .cat-carousel-title span {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .cat-ver-todo-btn {
+            min-height: 44px;
+            padding: 0 10px;
+            border: none;
+            border-radius: 10px;
+            background: transparent;
+            color: var(--primary);
+            font-size: 0.84rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: background 0.18s ease, transform 0.15s ease;
+        }
+
+        .cat-ver-todo-btn:hover {
+            background: var(--primary-soft);
+        }
+
+        .cat-ver-todo-btn:active {
+            transform: scale(0.96);
+        }
+
+        .cat-carousel-wrapper {
+            position: relative;
+        }
+
+        .cat-carousel-track {
+            display: flex;
+            align-items: stretch;
+            gap: 10px;
+            overflow-x: auto;
+            scroll-snap-type: x mandatory;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            padding: 2px 2px 10px;
+            scroll-behavior: smooth;
+        }
+
+        .cat-carousel-track::-webkit-scrollbar {
+            display: none;
+        }
+
+        .cat-carousel-track .producto-card {
+            flex: 0 0 44%;
+            min-width: 155px;
+            max-width: 175px;
+            scroll-snap-align: start;
+        }
+
+        .carousel-arrow {
+            display: none;
+            position: absolute;
+            top: 44%;
+            transform: translateY(-50%);
+            z-index: 12;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 1px solid #e2e8f0;
+            background: rgba(255, 255, 255, 0.96);
+            color: var(--text-main);
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.95rem;
+            transition: background 0.2s, color 0.2s, transform 0.15s, border-color 0.2s;
+        }
+
+        .carousel-arrow:hover {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #ffffff;
+        }
+
+        .carousel-arrow.prev {
+            left: -12px;
+        }
+
+        .carousel-arrow.next {
+            right: -12px;
+        }
+
+        .filtered-header-bar {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: var(--radius-md);
+            padding: 8px 12px;
+            margin-bottom: 12px;
+            box-shadow: var(--shadow-card);
+        }
+
+        .filtered-header-title {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--text-main);
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .filtered-header-title i {
+            color: var(--primary);
+        }
+
+        .btn-volver-general {
+            min-height: 44px;
+            padding: 0 14px;
+            border-radius: 10px;
+            border: 1.5px solid #e2e8f0;
+            background: #f8fafc;
+            color: var(--text-main);
+            font-size: 0.83rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: background 0.18s, border-color 0.18s, color 0.18s;
+        }
+
+        .btn-volver-general:hover {
+            border-color: var(--primary);
+            background: var(--primary-soft);
+            color: var(--primary);
+        }
+
         .catalogo-grid {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -780,7 +939,8 @@
         .img-card-container {
             width: 100%;
             aspect-ratio: 1 / 1;
-            background: #f8fafc;
+            background: #ffffff;
+            border: 1px solid #f1f5f9;
             border-radius: 10px;
             overflow: hidden;
             position: relative;
@@ -810,20 +970,22 @@
         /* Badges sobre imagen */
         .badge-agotado {
             position: absolute;
-            top: 6px;
-            left: 6px;
-            background: #dc2626;
+            top: 5px;
+            right: 5px;
+            background: rgba(220, 38, 38, 0.92);
             color: #ffffff;
-            font-size: 0.65rem;
+            font-size: 0.58rem;
             font-weight: 700;
-            padding: 3px 7px;
-            border-radius: 6px;
+            padding: 2px 6px;
+            border-radius: 5px;
             text-transform: uppercase;
-            letter-spacing: 0.4px;
+            letter-spacing: 0.35px;
+            line-height: 1.25;
             z-index: 4;
             display: inline-flex;
             align-items: center;
             gap: 3px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
         }
 
         .badge-oferta-card {
@@ -1692,9 +1854,16 @@
             .hero-title {
                 font-size: 1.55rem;
             }
-            .hero-visual {
-                width: 108px;
-                height: 108px;
+            .cat-carousel-title {
+                font-size: 1.18rem;
+            }
+            .cat-carousel-track {
+                gap: 14px;
+            }
+            .cat-carousel-track .producto-card {
+                flex: 0 0 210px;
+                min-width: 210px;
+                max-width: 225px;
             }
             .catalogo-grid {
                 grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1761,6 +1930,20 @@
             .catalogo-grid {
                 grid-template-columns: repeat(4, minmax(0, 1fr));
                 gap: 20px;
+            }
+            .cat-carousel-section {
+                overflow: visible;
+            }
+            .cat-carousel-track {
+                gap: 16px;
+            }
+            .cat-carousel-track .producto-card {
+                flex: 0 0 calc((100% - 64px) / 4.6);
+                min-width: 220px;
+                max-width: 256px;
+            }
+            .carousel-arrow {
+                display: inline-flex;
             }
             .sort-select {
                 font-size: 0.88rem;
@@ -1915,9 +2098,6 @@
                     <span class="benefit-chip"><i class="fa-solid fa-truck-fast"></i> Envíos MiCorreo</span>
                 </div>
             </div>
-            <div class="hero-visual">
-                <img src="{% static 'Logo2.jpeg' %}" alt="Fotografía Vitale">
-            </div>
         </section>
 
         <!-- 5. TIRA HORIZONTAL INTERACTIVA DE RUBROS / CATEGORÍAS -->
@@ -1953,8 +2133,18 @@
             </div>
         </section>
 
-        <!-- 6. GRILLA DE PRODUCTOS COMPRABLES (2 COLUMNAS EN MÓVIL / 4 EN DESKTOP) -->
-        <main class="catalogo-grid" id="grilla-productos" aria-live="polite"></main>
+        <!-- 6. CARRUSELES POR CATEGORÍA (VISTA GENERAL) Y GRILLA VERTICAL (FILTRADA/BÚSQUEDA) -->
+        <main aria-live="polite">
+            <div id="vista-carruseles" class="vista-carruseles"></div>
+            <div id="filteredHeaderBar" class="filtered-header-bar">
+                <span class="filtered-header-title" id="filteredHeaderTitle"></span>
+                <button type="button" class="btn-volver-general tap-active" onclick="volverAVistaGeneral()">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    <span>Volver a la vista general</span>
+                </button>
+            </div>
+            <div class="catalogo-grid" id="grilla-productos" style="display: none;"></div>
+        </main>
 
         <!-- 7. SECCIÓN INSTITUCIONAL AL PIE (bloques colapsables limpios) -->
         <section class="institucional-section" id="institucional">
@@ -2002,12 +2192,13 @@
                     <summary>
                         <span class="inst-summary-left">
                             <span class="inst-icon-box"><i class="fa-solid fa-award"></i></span>
-                            <span>Tradición Familiar desde 1943</span>
+                            <span>Nuestra Historia</span>
                         </span>
                         <i class="fa-solid fa-chevron-down inst-chevron"></i>
                     </summary>
                     <div class="inst-body">
-                        Con más de 80 años acompañando a las familias mendocinas, evolucionamos desde nuestro histórico laboratorio fotográfico incorporando tecnología, gaming, cuchillería artesanal, camping, caza y pesca con garantía personalizada.
+                        <p>Fotografía Vitale es un negocio familiar creado en 1943. Desde nuestros inicios nos hemos dedicado con pasión al revelado y procesamiento de imágenes, sumando con el tiempo nuevos rubros como tecnología, computación y equipamiento para camping, caza y pesca.</p>
+                        <p style="margin-top: 8px;">Nuestra visión es seguir adaptándonos a los avances tecnológicos para ofrecer soluciones prácticas, actuales y de calidad a las familias de nuestra comunidad.</p>
                     </div>
                 </details>
             </div>
@@ -2059,7 +2250,9 @@
         const NUMERO_WSP = "{{ numero_wsp }}";
         const promos = {{ promos_json|safe }};
         const productosTotales = {{ productos_json|safe }};
+        const categoriasTotales = {{ categorias_json|safe }};
         const FALLBACK_IMG = "{% static 'logochico3.png' %}";
+        const MAX_PRODUCTOS_CARRUSEL = 12;
 
         let categoriaActiva = 'todos';
         let currentQVProduct = null;
@@ -2067,6 +2260,9 @@
         let galeriaActual = [];
         let indiceFotoActual = 0;
 
+        const vistaCarruseles = document.getElementById('vista-carruseles');
+        const filteredHeaderBar = document.getElementById('filteredHeaderBar');
+        const filteredHeaderTitle = document.getElementById('filteredHeaderTitle');
         const grilla = document.getElementById('grilla-productos');
         const inputMobile = document.getElementById('buscador');
         const inputDesktop = document.getElementById('buscadorDesktop');
@@ -2379,10 +2575,257 @@
             document.getElementById('modalZoom').style.display = 'none';
         }
 
-        /* GRILLA DE PRODUCTOS */
-        function renderizar(lista) {
+        /* TARJETA DE PRODUCTO REUTILIZABLE (CARRUSELES Y GRILLA) */
+        function iconoParaCategoria(slug) {
+            const s = (slug || '').toLowerCase();
+            if (s === 'ofertas') return 'fa-fire';
+            if (s.includes('foto')) return 'fa-camera-retro';
+            if (s.includes('tec') || s.includes('comp')) return 'fa-microchip';
+            if (s.includes('outdoor') || s.includes('camp') || s.includes('pesca') || s.includes('caza')) return 'fa-campground';
+            return 'fa-tag';
+        }
+
+        function crearTarjetaProducto(prod, asignarId = true) {
+            const estaAgotado = !prod.hay_stock || prod.stock <= 0;
+            const fotos = obtenerListaFotos(prod);
+            const fotoPrincipal = fotos[0] || FALLBACK_IMG;
+            const mensajeWsp = encodeURIComponent(`Hola! Quería consultar por: ${prod.nombre}`);
+
+            const card = document.createElement('article');
+            card.className = 'producto-card' + (estaAgotado ? ' agotado' : '');
+            if (asignarId && !document.getElementById('prod-' + prod.id)) {
+                card.id = 'prod-' + prod.id;
+            }
+            card.onclick = (e) => {
+                if (e.target.closest('button') || e.target.closest('a')) return;
+                abrirQuickView(prod.id);
+            };
+
+            let badgeTopHTML = '';
+            if (estaAgotado) {
+                badgeTopHTML = `<span class="badge-agotado">Agotado</span>`;
+            } else if (prod.en_oferta) {
+                badgeTopHTML = `<span class="badge-oferta-card"><i class="fa-solid fa-tag"></i> Oferta</span>`;
+            }
+
+            const badgeFotosHTML = prod.requiere_fotos
+                ? `<span class="badge-requiere-fotos"><i class="fa-solid fa-camera"></i> Fotos</span>`
+                : '';
+
+            const badgeGaleriaHTML = fotos.length > 1
+                ? `<span class="badge-multi-fotos"><i class="fa-regular fa-images"></i> ${fotos.length}</span>`
+                : '';
+
+            let precioHTML = '';
+            if (prod.en_oferta && prod.precio_oferta) {
+                precioHTML = `
+                    <span class="precio-anterior">${prod.precio_normal || ''}</span>
+                    <div class="precio-actual en-oferta">${prod.precio_oferta}</div>
+                `;
+            } else {
+                precioHTML = `<div class="precio-actual">${prod.precio}</div>`;
+            }
+
+            const cuotasCardHTML = (!estaAgotado && prod.precio_num)
+                ? `<div class="micro-cuotas">4x ${formatearPesos(prod.precio_num / 4)} s/interés débito</div>`
+                : '';
+
+            let ctaHTML = '';
+            const safeName = prod.nombre.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            if (!estaAgotado && prod.precio_num) {
+                ctaHTML = `
+                    <button type="button" class="btn-comprar-card" onclick="event.stopPropagation(); agregarDirecto(${prod.id}, '${safeName}', this)">
+                        <i class="fa-solid fa-cart-plus"></i>
+                        <span>Agregar</span>
+                    </button>
+                `;
+            } else if (estaAgotado) {
+                ctaHTML = `
+                    <button type="button" class="btn-comprar-card btn-agotado" disabled aria-disabled="true">
+                        <i class="fa-solid fa-ban"></i>
+                        <span>Agotado</span>
+                    </button>
+                `;
+            } else {
+                ctaHTML = `
+                    <a href="https://wa.me/${NUMERO_WSP}?text=${mensajeWsp}" target="_blank" rel="noopener noreferrer" class="btn-consultar" onclick="event.stopPropagation();">
+                        <i class="fa-brands fa-whatsapp"></i>
+                        <span>Consultar</span>
+                    </a>
+                `;
+            }
+
+            card.innerHTML = `
+                <div class="img-card-container">
+                    ${badgeTopHTML}
+                    ${badgeFotosHTML}
+                    ${badgeGaleriaHTML}
+                    <img class="img-principal" src="${fotoPrincipal}" alt="${prod.nombre}" loading="lazy">
+                </div>
+                <div class="card-body-info">
+                    <div class="categoria-tag">${prod.categoria_nombre || prod.categoria}</div>
+                    <h3>${prod.nombre}</h3>
+                    <div class="card-price-area">
+                        ${precioHTML}
+                        ${cuotasCardHTML}
+                    </div>
+                    ${ctaHTML}
+                </div>
+            `;
+            return card;
+        }
+
+        /* CARRUSELES HORIZONTALES POR CATEGORÍA (VISTA GENERAL ESTILO TIENDANUBE) */
+        function deslizarCarrusel(btn, direccion) {
+            const wrapper = btn.closest('.cat-carousel-wrapper');
+            if (!wrapper) return;
+            const track = wrapper.querySelector('.cat-carousel-track');
+            if (!track) return;
+            const paso = Math.max(260, Math.round(track.clientWidth * 0.78));
+            track.scrollBy({ left: direccion * paso, behavior: 'smooth' });
+        }
+
+        function verTodoCategoria(slug) {
+            const pill = document.querySelector(`.cat-pill[data-cat="${slug}"]`);
+            filtrarCategoria(slug, pill);
+            const bar = document.getElementById('categoriasBar');
+            if (bar) {
+                const topY = bar.getBoundingClientRect().top + window.scrollY - 68;
+                window.scrollTo({ top: Math.max(0, topY), behavior: 'smooth' });
+            }
+        }
+
+        function volverAVistaGeneral() {
+            categoriaActiva = 'todos';
+            if (inputMobile) inputMobile.value = '';
+            if (inputDesktop) inputDesktop.value = '';
+            if (btnClearSearch) btnClearSearch.style.display = 'none';
+            const selectOrden = document.getElementById('select-orden');
+            if (selectOrden) selectOrden.value = 'predeterminado';
+
+            document.querySelectorAll('.cat-pill').forEach(b => b.classList.remove('activo'));
+            const pillTodos = document.querySelector('.cat-pill[data-cat="todos"]');
+            if (pillTodos) pillTodos.classList.add('activo');
+
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('cat');
+                url.searchParams.delete('q');
+                window.history.replaceState({}, '', url.toString());
+            } catch (_) {}
+
+            aplicarFiltros();
+        }
+
+        function renderizarCarruseles() {
+            if (!vistaCarruseles || !grilla) return;
+            vistaCarruseles.innerHTML = '';
+            vistaCarruseles.style.display = 'block';
+            grilla.style.display = 'none';
+            if (filteredHeaderBar) filteredHeaderBar.style.display = 'none';
+
+            if (contadorEl) {
+                contadorEl.textContent = `${productosTotales.length} producto${productosTotales.length === 1 ? '' : 's'}`;
+            }
+
+            const secciones = [];
+
+            // 1. Sección Destacados / Ofertas
+            const destacados = productosTotales.filter(p => Boolean(p.destacado || p.en_oferta));
+            if (destacados.length > 0) {
+                secciones.push({
+                    slug: 'ofertas',
+                    titulo: 'Destacados',
+                    icono: 'fa-fire',
+                    items: destacados.slice(0, MAX_PRODUCTOS_CARRUSEL)
+                });
+            }
+
+            // 2. Secciones por cada categoría real de la base de datos (omitiendo vacías)
+            const slugsProcesados = new Set();
+            categoriasTotales.forEach(cat => {
+                slugsProcesados.add(cat.slug);
+                const itemsCat = productosTotales.filter(p => p.categoria === cat.slug);
+                if (itemsCat.length > 0) {
+                    secciones.push({
+                        slug: cat.slug,
+                        titulo: cat.nombre,
+                        icono: iconoParaCategoria(cat.slug),
+                        items: itemsCat.slice(0, MAX_PRODUCTOS_CARRUSEL)
+                    });
+                }
+            });
+
+            // Fallback si hay productos sin categoría asignada
+            const otros = productosTotales.filter(p => !slugsProcesados.has(p.categoria));
+            if (otros.length > 0) {
+                secciones.push({
+                    slug: 'varios',
+                    titulo: 'Otros Productos',
+                    icono: 'fa-box-open',
+                    items: otros.slice(0, MAX_PRODUCTOS_CARRUSEL)
+                });
+            }
+
+            if (secciones.length === 0) {
+                renderizarGrilla(productosTotales, '');
+                return;
+            }
+
+            const frag = document.createDocumentFragment();
+            secciones.forEach(sec => {
+                const sectionEl = document.createElement('section');
+                sectionEl.className = 'cat-carousel-section';
+                sectionEl.setAttribute('aria-label', sec.titulo);
+
+                sectionEl.innerHTML = `
+                    <div class="cat-carousel-header">
+                        <h2 class="cat-carousel-title">
+                            <i class="fa-solid ${sec.icono}"></i>
+                            <span>${sec.titulo}</span>
+                        </h2>
+                        <button type="button" class="cat-ver-todo-btn" onclick="verTodoCategoria('${sec.slug}')">
+                            <span>Ver todo</span>
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </button>
+                    </div>
+                    <div class="cat-carousel-wrapper">
+                        <button type="button" class="carousel-arrow prev" onclick="deslizarCarrusel(this, -1)" aria-label="Anterior en ${sec.titulo}">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <div class="cat-carousel-track"></div>
+                        <button type="button" class="carousel-arrow next" onclick="deslizarCarrusel(this, 1)" aria-label="Siguiente en ${sec.titulo}">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+                `;
+
+                const track = sectionEl.querySelector('.cat-carousel-track');
+                sec.items.forEach(prod => {
+                    track.appendChild(crearTarjetaProducto(prod, true));
+                });
+
+                frag.appendChild(sectionEl);
+            });
+
+            vistaCarruseles.appendChild(frag);
+        }
+
+        /* GRILLA VERTICAL DE PRODUCTOS (VISTA FILTRADA / BÚSQUEDA / ORDENADA) */
+        function renderizarGrilla(lista, etiquetaFiltro = '') {
             if (!grilla) return;
+            if (vistaCarruseles) vistaCarruseles.style.display = 'none';
+            grilla.style.display = 'grid';
             grilla.innerHTML = '';
+
+            if (filteredHeaderBar && filteredHeaderTitle) {
+                if (etiquetaFiltro) {
+                    filteredHeaderTitle.innerHTML = `<i class="fa-solid fa-filter"></i> <span>${etiquetaFiltro}</span>`;
+                    filteredHeaderBar.style.display = 'flex';
+                } else {
+                    filteredHeaderBar.style.display = 'none';
+                }
+            }
 
             if (contadorEl) {
                 contadorEl.textContent = `${lista.length} producto${lista.length === 1 ? '' : 's'}`;
@@ -2393,103 +2836,34 @@
                     <div class="sin-resultados">
                         <i class="fa-solid fa-magnifying-glass" style="font-size: 2rem; color: #cbd5e1; margin-bottom: 10px; display:block;"></i>
                         <strong>No encontramos productos para esa búsqueda</strong>
-                        <p style="font-size: 0.85rem; margin-top: 4px;">Probá con otra palabra clave o tocá "Todos" para ver el catálogo completo.</p>
+                        <p style="font-size: 0.85rem; margin-top: 4px;">Probá con otra palabra clave o volvé a la vista general para explorar todos los rubros.</p>
                     </div>
                 `;
                 return;
             }
 
             const frag = document.createDocumentFragment();
-
             lista.forEach((prod) => {
-                const estaAgotado = !prod.hay_stock || prod.stock <= 0;
-                const fotos = obtenerListaFotos(prod);
-                const fotoPrincipal = fotos[0] || FALLBACK_IMG;
-                const mensajeWsp = encodeURIComponent(`Hola! Quería consultar por: ${prod.nombre}`);
-
-                const card = document.createElement('article');
-                card.className = 'producto-card' + (estaAgotado ? ' agotado' : '');
-                card.id = 'prod-' + prod.id;
-                card.onclick = (e) => {
-                    if (e.target.closest('button') || e.target.closest('a')) return;
-                    abrirQuickView(prod.id);
-                };
-
-                let badgeTopHTML = '';
-                if (estaAgotado) {
-                    badgeTopHTML = `<span class="badge-agotado"><i class="fa-solid fa-ban"></i> Agotado</span>`;
-                } else if (prod.en_oferta) {
-                    badgeTopHTML = `<span class="badge-oferta-card"><i class="fa-solid fa-tag"></i> Oferta</span>`;
-                }
-
-                const badgeFotosHTML = prod.requiere_fotos
-                    ? `<span class="badge-requiere-fotos"><i class="fa-solid fa-camera"></i> Fotos</span>`
-                    : '';
-
-                const badgeGaleriaHTML = fotos.length > 1
-                    ? `<span class="badge-multi-fotos"><i class="fa-regular fa-images"></i> ${fotos.length}</span>`
-                    : '';
-
-                let precioHTML = '';
-                if (prod.en_oferta && prod.precio_oferta) {
-                    precioHTML = `
-                        <span class="precio-anterior">${prod.precio_normal || ''}</span>
-                        <div class="precio-actual en-oferta">${prod.precio_oferta}</div>
-                    `;
-                } else {
-                    precioHTML = `<div class="precio-actual">${prod.precio}</div>`;
-                }
-
-                const cuotasCardHTML = (!estaAgotado && prod.precio_num)
-                    ? `<div class="micro-cuotas">4x ${formatearPesos(prod.precio_num / 4)} s/interés débito</div>`
-                    : '';
-
-                let ctaHTML = '';
-                const safeName = prod.nombre.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                if (!estaAgotado && prod.precio_num) {
-                    ctaHTML = `
-                        <button type="button" class="btn-comprar-card" onclick="event.stopPropagation(); agregarDirecto(${prod.id}, '${safeName}', this)">
-                            <i class="fa-solid fa-cart-plus"></i>
-                            <span>Agregar</span>
-                        </button>
-                    `;
-                } else if (estaAgotado) {
-                    ctaHTML = `
-                        <button type="button" class="btn-comprar-card btn-agotado" disabled aria-disabled="true">
-                            <i class="fa-solid fa-ban"></i>
-                            <span>Agotado</span>
-                        </button>
-                    `;
-                } else {
-                    ctaHTML = `
-                        <a href="https://wa.me/${NUMERO_WSP}?text=${mensajeWsp}" target="_blank" rel="noopener noreferrer" class="btn-consultar" onclick="event.stopPropagation();">
-                            <i class="fa-brands fa-whatsapp"></i>
-                            <span>Consultar</span>
-                        </a>
-                    `;
-                }
-
-                card.innerHTML = `
-                    <div class="img-card-container">
-                        ${badgeTopHTML}
-                        ${badgeFotosHTML}
-                        ${badgeGaleriaHTML}
-                        <img class="img-principal" src="${fotoPrincipal}" alt="${prod.nombre}" loading="lazy">
-                    </div>
-                    <div class="card-body-info">
-                        <div class="categoria-tag">${prod.categoria_nombre || prod.categoria}</div>
-                        <h3>${prod.nombre}</h3>
-                        <div class="card-price-area">
-                            ${precioHTML}
-                            ${cuotasCardHTML}
-                        </div>
-                        ${ctaHTML}
-                    </div>
-                `;
-                frag.appendChild(card);
+                frag.appendChild(crearTarjetaProducto(prod, true));
             });
-
             grilla.appendChild(frag);
+        }
+
+        function obtenerEtiquetaFiltroActivo(texto, criterioOrden) {
+            const partes = [];
+            if (categoriaActiva === 'ofertas') {
+                partes.push('Destacados');
+            } else if (categoriaActiva !== 'todos') {
+                const catObj = categoriasTotales.find(c => c.slug === categoriaActiva);
+                partes.push(catObj ? catObj.nombre : categoriaActiva);
+            }
+            if (texto) {
+                partes.push(`Búsqueda: "${texto}"`);
+            }
+            if (partes.length === 0 && criterioOrden !== 'predeterminado') {
+                partes.push('Todos los productos');
+            }
+            return partes.join(' · ');
         }
 
         function obtenerTextoBusqueda() {
@@ -2525,6 +2899,12 @@
             const texto = obtenerTextoBusqueda();
             const selectOrden = document.getElementById('select-orden');
             const criterioOrden = selectOrden ? selectOrden.value : 'predeterminado';
+
+            // Vista general estilo Tiendanube (carruseles horizontales por categoría)
+            if (categoriaActiva === 'todos' && !texto && criterioOrden === 'predeterminado') {
+                renderizarCarruseles();
+                return;
+            }
 
             let filtrados = productosTotales.filter(prod => {
                 let coincideCategoria = true;
@@ -2567,7 +2947,7 @@
                 });
             }
 
-            renderizar(filtrados);
+            renderizarGrilla(filtrados, obtenerEtiquetaFiltroActivo(texto, criterioOrden));
         }
 
         function filtrarCategoria(cat, boton) {
@@ -2626,10 +3006,10 @@
                 if (boton) {
                     filtrarCategoria(catParam, boton);
                 } else {
-                    renderizar(productosTotales);
+                    aplicarFiltros();
                 }
             } else {
-                renderizar(productosTotales);
+                aplicarFiltros();
             }
 
             // Si viene con hash #prod-ID, abrir su detalle directamente

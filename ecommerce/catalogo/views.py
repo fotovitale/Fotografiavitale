@@ -133,6 +133,10 @@ def _construir_contexto_tienda_unificada(request):
 
     productos_data = [_serializar_producto(p) for p in productos_qs]
     promos_data = [_serializar_promo(p, i) for i, p in enumerate(promos_qs)]
+    categorias_data = [
+        {"slug": c.slug, "nombre": c.nombre}
+        for c in categorias
+    ]
 
     codigo_postal = request.POST.get("codigo_postal") or request.GET.get("codigo_postal")
     opciones_envio = None
@@ -154,6 +158,7 @@ def _construir_contexto_tienda_unificada(request):
 
     return {
         "categorias": categorias,
+        "categorias_json": json.dumps(categorias_data, ensure_ascii=False),
         "productos": productos_qs,
         "productos_json": json.dumps(productos_data, ensure_ascii=False),
         "promos": promos_data,
