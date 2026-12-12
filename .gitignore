@@ -24,3 +24,8 @@ ecommerce/staticfiles/
 .idea/
 Thumbs.db
 desktop.ini
+
+# Lotes de fotos crudas / pesados de importación
+carga_productos/fotos/
+carga_productos/fotos_jpg/
+carga_productos/*.zip
