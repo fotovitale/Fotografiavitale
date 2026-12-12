@@ -28,4 +28,6 @@ desktop.ini
 # Lotes de fotos crudas / pesados de importación
 carga_productos/fotos/
 carga_productos/fotos_jpg/
+carga_productos/fotos_blanco/
+carga_productos/comparativa_fondo_blanco.jpg
 carga_productos/*.zip
