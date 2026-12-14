@@ -2182,7 +2182,7 @@
                 </button>
                 {% for cat in categorias %}
                     <button type="button" class="cat-pill btn-filtro" data-cat="{{ cat.slug }}" onclick="filtrarCategoria('{{ cat.slug }}', this)">
-                        <i class="fa-solid {% if 'foto' in cat.slug %}fa-camera-retro{% elif 'soporte' in cat.slug %}fa-mobile-screen-button{% elif 'arma' in cat.slug %}fa-crosshairs{% elif 'camp' in cat.slug or 'pesca' in cat.slug or 'outdoor' in cat.slug %}fa-campground{% elif 'calc' in cat.slug %}fa-calculator{% elif 'tec' in cat.slug %}fa-microchip{% elif 'hogar' in cat.slug or 'cocina' in cat.slug %}fa-blender{% elif 'salud' in cat.slug %}fa-heart-pulse{% elif 'seguridad' in cat.slug %}fa-shield-halved{% else %}fa-tag{% endif %}"></i>
+                        <i class="fa-solid {% if 'foto' in cat.slug %}fa-camera-retro{% elif 'soporte' in cat.slug %}fa-mobile-screen-button{% elif 'arma' in cat.slug %}fa-crosshairs{% elif 'camp' in cat.slug or 'pesca' in cat.slug or 'outdoor' in cat.slug %}fa-campground{% elif 'calc' in cat.slug %}fa-calculator{% elif 'teclado' in cat.slug or 'mouse' in cat.slug %}fa-computer-mouse{% elif 'tec' in cat.slug %}fa-microchip{% elif 'hogar' in cat.slug or 'cocina' in cat.slug %}fa-blender{% elif 'salud' in cat.slug %}fa-heart-pulse{% elif 'seguridad' in cat.slug %}fa-shield-halved{% else %}fa-tag{% endif %}"></i>
                         <span>{{ cat.nombre }}</span>
                     </button>
                 {% endfor %}
@@ -2657,6 +2657,7 @@
             if (s.includes('arma')) return 'fa-crosshairs';
             if (s.includes('outdoor') || s.includes('camp') || s.includes('pesca') || s.includes('caza')) return 'fa-campground';
             if (s.includes('calc')) return 'fa-calculator';
+            if (s.includes('teclado') || s.includes('mouse')) return 'fa-computer-mouse';
             if (s.includes('tec') || s.includes('comp')) return 'fa-microchip';
             if (s.includes('hogar') || s.includes('cocina')) return 'fa-blender';
             if (s.includes('salud')) return 'fa-heart-pulse';

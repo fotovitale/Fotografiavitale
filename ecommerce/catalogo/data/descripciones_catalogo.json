@@ -806,5 +806,209 @@
   "Audífono amplificador TJZJY": {
     "categoria": "salud",
     "descripcion": "Audífono amplificador TJZJY, amplificador auditivo personal compacto con estuche rígido de guardado y almohadillas.\n\nAyuda a percibir conversaciones y sonidos cotidianos con mayor claridad y control de volumen.\n\nLiviano y discreto para uso diario."
+  },
+  "Mouse pad con gel gris": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse pad ergonómico color gris con almohadilla de gel integrada para descansar la muñeca.\n\nAyuda a reducir la fatiga durante largas jornadas frente a la PC o notebook, con base antideslizante que se mantiene firme sobre el escritorio.\n\nSuperficie suave compatible con mouse ópticos y láser."
+  },
+  "Mouse pad con gel rosado": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse pad ergonómico color rosado con apoya muñeca de gel suave.\n\nBrinda mayor comodidad al trabajar o estudiar en computadora y cuenta con base antideslizante para un desplazamiento parejo del mouse.\n\nApto para todo tipo de mouse ópticos y láser."
+  },
+  "Adhesivo pasa cable (pack x6)": {
+    "categoria": "tecnologia",
+    "descripcion": "Set de 6 clips adhesivos organizadores pasa cable en colores variados para ordenar escritorio, mesa de luz o auto.\n\nPermiten sujetar cables USB, cargadores y auriculares evitando que se caigan o se enreden.\n\nInstalación rápida sobre superficies lisas sin necesidad de herramientas."
+  },
+  "Mouse pad gaming RGB MS-WT-5": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse pad gaming de superficie amplia con borde de iluminación LED y conexión USB.\n\nOfrece deslizamiento fluido y preciso para juegos o trabajo, con base de goma antideslizante que evita movimientos bruscos.\n\nIdeal para completar tu setup gamer."
+  },
+  "Adaptador USB para WiFi 150 Mbps": {
+    "categoria": "tecnologia",
+    "descripcion": "Mini adaptador WiFi USB 802.11n de hasta 150 Mbps para conectar PC de escritorio o notebooks a redes inalámbricas.\n\nTamaño ultracompacto tipo nano que casi no sobresale del puerto USB.\n\nSolución rápida y económica para sumar conectividad WiFi sin tirar cables de red."
+  },
+  "Adaptador USB para WiFi 300 Mbps": {
+    "categoria": "tecnologia",
+    "descripcion": "Adaptador WiFi nano USB 2.0 estándar 802.11n con velocidad de hasta 300 Mbps.\n\nIdeal para computadoras de escritorio o notebooks con placa de red dañada, brindando conexión inalámbrica estable para navegar y trabajar.\n\nDiseño compacto fácil de transportar."
+  },
+  "Placa de sonido externa USB para PC": {
+    "categoria": "tecnologia",
+    "descripcion": "Placa de sonido externa por puerto USB con entradas independientes de 3.5 mm para auriculares y micrófono.\n\nReemplaza de forma inmediata placas de audio integradas dañadas o suma salidas de audio a PC y notebooks sin abrir el gabinete.\n\nConexión Plug & Play simple y liviana."
+  },
+  "Adaptador USB para WiFi Dinax 300 Mbps": {
+    "categoria": "tecnologia",
+    "descripcion": "Adaptador inalámbrico Nano USB marca Dinax Link compatible con redes 802.11 b/g/n de hasta 300 Mbps.\n\nSu formato ultracompacto se adapta perfectamente a notebooks y PC de escritorio, con soporte para seguridad inalámbrica WPA.\n\nPráctico para conectarte a internet de forma rápida y estable."
+  },
+  "Transmisor de audio Bluetooth 5.0 para PS4/PC": {
+    "categoria": "tecnologia",
+    "descripcion": "Transmisor de audio Bluetooth 5.0 por puerto USB diseñado para conectar auriculares o parlantes inalámbricos a consolas PS4 y computadoras compatibles.\n\nAlcance aproximado de hasta 10 metros en espacio libre para jugar o escuchar música sin cables.\n\nCompacto y de conexión directa al puerto USB."
+  },
+  "Emulador de monitor HDMI 4K virtual para PC": {
+    "categoria": "tecnologia",
+    "descripcion": "Conector emulador de monitor virtual (HDMI Dummy Plug) con soporte hasta resolución 4K.\n\nSimula la presencia de una pantalla conectada a la placa de video, ideal para PC sin monitor, escritorios remotos, servidores y streaming.\n\nPlug & Play: no requiere drivers ni alimentación externa."
+  },
+  "Hub USB 2.0 de 3 puertos": {
+    "categoria": "tecnologia",
+    "descripcion": "Multiplicador Hub USB 2.0 compacto de 3 puertos para conectar simultáneamente mouse, teclado, pendrives u otros periféricos.\n\nDiseño liviano con cable corto ideal para notebooks con pocos puertos disponibles.\n\nConexión Plug & Play lista para usar."
+  },
+  "Hub USB alta velocidad 4 puertos Lambotech": {
+    "categoria": "tecnologia",
+    "descripcion": "Hub USB 2.0 de alta velocidad marca Lambotech con 4 puertos e interruptores individuales de encendido/apagado e indicador LED.\n\nPermite gestionar cómodamente pendrives, teclados, mouse y accesorios desde un solo puerto de tu PC o notebook.\n\nPráctico, compacto y de instalación directa sin drivers."
+  },
+  "Hub USB alta velocidad 7 puertos Lambotech": {
+    "categoria": "tecnologia",
+    "descripcion": "Hub multiplicador USB 2.0 marca Lambotech de 7 puertos con llaves individuales de encendido e indicadores luminosos.\n\nExpande al instante la conectividad de tu escritorio para conectar múltiples periféricos y memorias USB de manera ordenada.\n\nConexión Plug & Play compatible con Windows y macOS."
+  },
+  "Adaptador Hub USB-C 8 en 1": {
+    "categoria": "tecnologia",
+    "descripcion": "Adaptador multipuerto USB-C 8 en 1 en cuerpo metálico compacto para notebooks, tablets y celulares compatibles.\n\nIntegra puertos USB, lector de tarjetas SD/MicroSD (TF), salida de video y audio para transformar un solo puerto Tipo-C en una estación de trabajo completa.\n\nIdeal para ultrabooks y dispositivos modernos con pocos puertos."
+  },
+  "Adaptador USB-C 5 en 1 Seisa BYL-2002": {
+    "categoria": "tecnologia",
+    "descripcion": "Adaptador USB Tipo-C 5 en 1 marca Seisa modelo BYL-2002 con soporte de video 4K.\n\nCombina salida HDMI (HDTV), salida VGA, salida de audio 3.5 mm, puerto USB y puerto USB-C Power Delivery (PD) para cargar mientras trabajás.\n\nExcelente aliado para presentaciones en proyectores, monitores y televisores."
+  },
+  "Adaptador lector de tarjetas 3 en 1 USB-C": {
+    "categoria": "tecnologia",
+    "descripcion": "Adaptador lector de tarjetas 3 en 1 con conector USB Tipo-C, ranura SD, ranura MicroSD (TF) y puerto USB hembra.\n\nPermite descargar fotos y videos de cámaras o drones directamente a tu celular, tablet o notebook con puerto USB-C.\n\nCompacto y Plug & Play sin aplicaciones adicionales."
+  },
+  "Splitter divisor PoE activo RJ45 12V SEISA JK-D2314": {
+    "categoria": "seguridad",
+    "descripcion": "Splitter divisor PoE activo marca Seisa modelo JK-D2314 de 15W y 100 Mbps con entrada RJ45 y salida de datos RJ45 + alimentación 12V.\n\nDiseñado para alimentar cámaras IP y equipos de red mediante un único cable Ethernet desde un switch o inyector PoE.\n\nSimplifica instalaciones de videovigilancia evitando cableados eléctricos adicionales."
+  },
+  "Cable SATA de datos": {
+    "categoria": "tecnologia",
+    "descripcion": "Cable de datos SATA para conectar discos rígidos (HDD), unidades de estado sólido (SSD) o lectoras a la placa madre de tu PC.\n\nConectores firmes para asegurar una transferencia de datos estable dentro del gabinete.\n\nRepuesto esencial para armado y actualización de computadoras."
+  },
+  "Carcasa externa USB 3.0 para HDD/SSD 2.5\"": {
+    "categoria": "tecnologia",
+    "descripcion": "Carcasa externa (carry disk) USB 3.0 compatible con discos rígidos (HDD) y sólidos (SSD) SATA de 2.5 pulgadas.\n\nTe permite reutilizar un disco de notebook como disco externo portátil con transferencia de alta velocidad por USB 3.0.\n\nMontaje sencillo y formato liviano para llevar tus respaldos a cualquier lado."
+  },
+  "Adaptador de alimentación Molex a SATA": {
+    "categoria": "tecnologia",
+    "descripcion": "Cable adaptador de alimentación interna de ficha Molex 4 pines a conector de energía SATA.\n\nIdeal para conectar discos HDD, SSD o unidades ópticas SATA en fuentes de PC que disponen de conectores Molex libres.\n\nInstalación directa y segura dentro del gabinete."
+  },
+  "Samsung Galaxy SmartTag2": {
+    "categoria": "tecnologia",
+    "descripcion": "Localizador inteligente Samsung Galaxy SmartTag2 para ubicar llaves, mochilas, valijas o mascotas desde la app SmartThings.\n\nDiseño compacto con aro metálico reforzado para colgar fácilmente en llaveros o correas.\n\nCompatible con dispositivos Samsung Galaxy mediante la red SmartThings Find."
+  },
+  "Localizador compatible con Apple Find My": {
+    "categoria": "tecnologia",
+    "descripcion": "Localizador inteligente portátil compatible con la app Encontrar (Apple Find My) de iPhone y iPad.\n\nAyuda a rastrear llaves, bolsos, mochilas o equipaje directamente desde tu dispositivo Apple sin instalar apps extra.\n\nLiviano, discreto y con ojal para llavero."
+  },
+  "Protector automático de carga USB-C": {
+    "categoria": "tecnologia",
+    "descripcion": "Protector inteligente de carga para dispositivos con puerto USB Tipo-C (celulares Android, iPhone USB-C, tablets y consolas portátiles).\n\nSe intercala en la conexión de carga para cuidar la batería frente a sobrecargas o fluctuaciones de corriente.\n\nCompacto y fácil de llevar junto al cargador diario."
+  },
+  "Llavero rastreador Bluetooth": {
+    "categoria": "tecnologia",
+    "descripcion": "Llavero rastreador inalámbrico Bluetooth 4.0 compacto para ubicar llaves, carteras o mochilas cercanas desde el celular.\n\nLiviano y práctico para llevar colgado todos los días.\n\nConsultanos por disponibilidad y precio vigente."
+  },
+  "Capturadora de video HDMI a USB": {
+    "categoria": "tecnologia",
+    "descripcion": "Capturadora de video compacta con entrada HDMI y salida USB para grabar o transmitir en vivo desde tu PC o notebook.\n\nIdeal para conectar cámaras, consolas de videojuegos o decodificadores y usarlos en programas como OBS Studio, Zoom o streaming.\n\nConexión Plug & Play sin alimentación externa."
+  },
+  "Convertidor de video AV a HDTV": {
+    "categoria": "tecnologia",
+    "descripcion": "Conversor activo Mini AV (RCA amarillo/blanco/rojo) a HDMI (HDTV) con escalado hasta 1080p.\n\nPermite conectar consolas clásicas, reproductores de DVD o videocaseteras a televisores y monitores modernos con entrada HDMI.\n\nCompacto y de instalación sencilla."
+  },
+  "Convertidor de video AV a VGA": {
+    "categoria": "tecnologia",
+    "descripcion": "Conversor de señal de video analógico AV (RCA) a salida VGA de monitor.\n\nÚtil para conectar reproductores, cámaras o consolas con salida RCA a monitores de PC o proyectores con entrada VGA.\n\nFormato mini fácil de ubicar en cualquier escritorio."
+  },
+  "Convertidor de video VGA a AV": {
+    "categoria": "tecnologia",
+    "descripcion": "Conversor de señal VGA de computadora a video compuesto AV (RCA).\n\nPermite proyectar la imagen de una PC o notebook con salida VGA en televisores antiguos que solo cuentan con entradas RCA.\n\nCompacto y práctico."
+  },
+  "Convertidor de video HDMI a AV": {
+    "categoria": "tecnologia",
+    "descripcion": "Conversor activo de señal digital HDMI a video y audio analógico AV (RCA).\n\nIdeal para conectar dispositivos modernos con HDMI (decodificadores, notebooks, consolas o TV Box) a televisores con entrada RCA tradicional.\n\nDiseño compacto Plug & Play."
+  },
+  "Lector interno de tarjetas Noga CR-325": {
+    "categoria": "tecnologia",
+    "descripcion": "Lector interno multitarjetas marca Noga modelo CR-325 para instalar en bahía frontal de gabinete de PC.\n\nSoporta múltiples formatos de memoria (SD/MMC, MicroSD/T-Flash, CF, MS, XD) e incorpora puerto USB frontal adicional.\n\nIdeal para transferir fotos y archivos directamente desde tu computadora de escritorio."
+  },
+  "Conversor de video activo HDTV SCART a HDMI": {
+    "categoria": "tecnologia",
+    "descripcion": "Conversor de video activo diseñado para adaptar señales analógicas SCART a salida digital HDMI Full HD 1080p.\n\nPermite aprovechar equipos o consolas con salida SCART en televisores modernos.\n\nCompacto y fácil de conectar."
+  },
+  "Micrófono de escritorio con cable": {
+    "categoria": "tecnologia",
+    "descripcion": "Micrófono de escritorio con brazo flexible regulable y cable con ficha 3.5 mm para PC.\n\nPráctico para videollamadas, clases virtuales, reuniones online y chats de voz.\n\nBase estable que ocupa poco espacio sobre la mesa."
+  },
+  "Micrófono de escritorio Dinax Xtreme Series": {
+    "categoria": "tecnologia",
+    "descripcion": "Micrófono de escritorio Dinax Xtreme Series con base robusta, cuello orientable, filtro antipop de espuma y ficha 3.5 mm.\n\nPensado para gaming, streaming, videollamadas y grabaciones de voz en PC.\n\nDiseño llamativo y firme sobre el escritorio."
+  },
+  "CD-RW virgen Verbatim (por unidad)": {
+    "categoria": "tecnologia",
+    "descripcion": "Disco compacto regrabable CD-RW marca Verbatim de 700 MB / 80 minutos (velocidad 12x), venta por unidad.\n\nPermite grabar, borrar y volver a reutilizar el disco múltiples veces para respaldos de archivos o audio.\n\nCalidad y confiabilidad Verbatim."
+  },
+  "DVD-R virgen TDK (por unidad)": {
+    "categoria": "tecnologia",
+    "descripcion": "Disco DVD-R virgen marca TDK, venta por unidad.\n\nIdeal para respaldar fotos, videos, documentos y presentaciones con excelente compatibilidad en lectograbadoras y reproductores.\n\nConsultanos por disponibilidad por unidad o pack."
+  },
+  "Mouse óptico vertical ergonómico": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico vertical con cable USB diseñado para mantener la mano y muñeca en una posición natural.\n\nAyuda a disminuir la tensión del antebrazo durante largas horas de oficina, diseño o estudio.\n\nConexión USB Plug & Play lista para usar."
+  },
+  "Mouse inalámbrico 2.4GHz": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico inalámbrico negro con diseño delgado y botones de respuesta suave.\n\nBrinda libertad de movimiento sin cables sobre el escritorio o con tu notebook.\n\nLiviano y fácil de transportar en la mochila."
+  },
+  "Mouse óptico GTC Office Click": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico con cable USB marca GTC modelo Office Click en color gris.\n\nDiseño ambidiestro liviano y cómodo para tareas de oficina, estudio y navegación diaria.\n\nConexión Plug & Play compatible con Windows y macOS."
+  },
+  "Mouse inalámbrico Masuya RAUS-63850": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse inalámbrico 4D marca Masuya modelo RAUS-63850 con receptor USB compacto.\n\nDiseño ergonómico en color negro que ofrece desplazamiento preciso sin cables en el escritorio.\n\nPráctico para PC de escritorio y notebooks."
+  },
+  "Mouse óptico Noga NGM-621": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico con cable USB marca Noga modelo NGM-621 en elegante tono pastel.\n\nCómodo, liviano y de respuesta fluida para el trabajo diario, estudio y hogar.\n\nConexión directa USB Plug & Play."
+  },
+  "Mouse inalámbrico Maxell 1600 DPI": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico inalámbrico marca Maxell con sensor de 1600 DPI y receptor USB.\n\nCompatible con Mac y PC, ofrece agarre cómodo y respuesta precisa para oficina y uso cotidiano.\n\nRespaldo y durabilidad de marca Maxell."
+  },
+  "Mouse inalámbrico Netmak Optimize M679": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse inalámbrico ergonómico marca Netmak modelo Optimize M679 en color negro.\n\nCuenta con selector de sensibilidad DPI y diseño contorneado que brinda gran comodidad para uso prolongado.\n\nIdeal para notebooks y computadoras de escritorio."
+  },
+  "Mouse Seisa oficina DN-N602": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico con cable USB marca Seisa modelo DN-N602 de la línea Business Office.\n\nDiseño clásico y liviano pensado para trabajo de oficina, comercio y estudio.\n\nConexión USB Plug & Play lista para usar."
+  },
+  "Mouse Maxell USB-C retráctil": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico compacto marca Maxell con conector directo USB Tipo-C y cable retráctil de 70 cm.\n\nIdeal para notebooks modernas, MacBook y tablets con puerto USB-C sin necesidad de adaptadores ni pilas.\n\nEl cable se guarda enrollado para llevarlo prolijo en el bolso o mochila."
+  },
+  "Mouse T-Wolf V13 con cable": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico con cable USB marca T-Wolf modelo V13 de diseño moderno y ergonómico.\n\nRespuesta ágil y agarre cómodo tanto para uso diario como para entretenimiento en PC.\n\nConexión directa por puerto USB."
+  },
+  "Mouse Logitech M90 con cable": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico con cable USB marca Logitech modelo M90 de tamaño estándar y diseño ambidiestro.\n\nSeguimiento óptico preciso de 1000 DPI que garantiza control fluido del cursor sin necesidad de instalar software.\n\nReconocido por su durabilidad y comodidad para oficina y hogar."
+  },
+  "Mouse Multi MF100 con cable": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico con cable USB marca Multi modelo MF100 en color negro.\n\nDiseño simple, ergonómico y liviano para tareas cotidianas de estudio, navegación y oficina.\n\nInstalación inmediata Plug & Play."
+  },
+  "Mouse Maxell 5 botones con cable": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico con cable USB marca Maxell con 5 botones y acabado azul/negro ergonómico.\n\nLos botones laterales facilitan avanzar y retroceder rápidamente en navegadores y carpetas.\n\nCompatible con PC y Mac."
+  },
+  "Mouse Gamer Lambotech X3": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse gamer óptico con cable USB marca Lambotech modelo X3 e iluminación LED multicolor.\n\nDiseño ergonómico con botones adicionales para mayor agilidad en juegos y navegación.\n\nConexión USB Plug & Play."
+  },
+  "Mouse Genius DX-101 con cable": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico con cable USB marca Genius modelo DX-101 en color negro.\n\nDiseño clásico y cómodo apto para diestros y zurdos, con excelente precisión para el trabajo diario.\n\nCalidad confiable Genius lista para conectar y usar."
+  },
+  "Mouse Genius DX-110 con cable": {
+    "categoria": "teclados-mouse",
+    "descripcion": "Mouse óptico clásico con cable USB marca Genius modelo DX-110 con sensor de 1000 DPI.\n\nForma contorneada ambidiestra pensada para largas horas de uso en oficina, comercio o estudio.\n\nConexión USB Plug & Play."
   }
 }

@@ -20,15 +20,18 @@ CATEGORIAS_OBJETIVO = [
     ("camping-pesca", "Camping y Pesca", 4),
     ("calculadoras", "Calculadoras", 5),
     ("tecnologia", "Tecnología y Handys", 6),
-    ("hogar-cocina", "Hogar y Cocina", 7),
-    ("salud", "Salud", 8),
-    ("seguridad", "Seguridad", 9),
+    ("teclados-mouse", "Teclados y Mouse", 7),
+    ("hogar-cocina", "Hogar y Cocina", 8),
+    ("salud", "Salud", 9),
+    ("seguridad", "Seguridad", 10),
 ]
 
 
 def _clasificar_por_nombre(nombre: str) -> str:
     """Clasificador de respaldo por palabras clave si un producto no está en el JSON."""
     n = nombre.lower()
+    if any(k in n for k in ("teclado", "mouse")):
+        return "teclados-mouse"
     if "calculadora" in n:
         return "calculadoras"
     if any(k in n for k in ("alarma", "timbre", "humo")):
