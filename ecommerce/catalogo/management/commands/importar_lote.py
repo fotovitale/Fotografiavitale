@@ -130,15 +130,15 @@ class Command(BaseCommand):
 
         cats_defaults = {
             "fotografia": ("Fotografía", 1),
-            "soportes": ("Soportes para Celular", 2),
-            "armas-accesorios": ("Armas y Accesorios", 3),
-            "camping-pesca": ("Camping y Pesca", 4),
-            "calculadoras": ("Calculadoras", 5),
-            "tecnologia": ("Tecnología y Handys", 6),
-            "teclados-mouse": ("Teclados y Mouse", 7),
-            "hogar-cocina": ("Hogar y Cocina", 8),
-            "salud": ("Salud", 9),
-            "seguridad": ("Seguridad", 10),
+            "armas-accesorios": ("Armas y Accesorios", 2),
+            "seguridad": ("Seguridad", 3),
+            "tecnologia": ("Tecnología y Handys", 4),
+            "teclados-mouse": ("Teclados y Mouse", 5),
+            "soportes": ("Soportes para Celular", 6),
+            "calculadoras": ("Calculadoras", 7),
+            "camping-pesca": ("Camping y Pesca", 8),
+            "hogar-cocina": ("Hogar y Cocina", 9),
+            "salud": ("Salud", 10),
         }
         categorias_cache = {}
         for slug, (nombre_cat, orden_cat) in cats_defaults.items():

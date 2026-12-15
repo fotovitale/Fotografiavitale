@@ -1,7 +1,9 @@
 """
-Management command idempotente para reorganizar las 9 categorías del catálogo,
-reasignar todos los productos existentes, limpiar categorías vacías anteriores
-y cargar las descripciones comerciales desde `catalogo/data/descripciones_catalogo.json`.
+Management command idempotente para reorganizar las 10 categorías del catálogo
+en su orden personalizado (1 al 10), auditar y reasignar todos los productos
+existentes (incluyendo productos cargados manualmente en producción), limpiar
+categorías vacías anteriores y cargar las descripciones desde
+`catalogo/data/descripciones_catalogo.json`.
 """
 import json
 from pathlib import Path
@@ -15,44 +17,182 @@ from catalogo.models import Categoria, Producto
 
 CATEGORIAS_OBJETIVO = [
     ("fotografia", "Fotografía", 1),
-    ("soportes", "Soportes para Celular", 2),
-    ("armas-accesorios", "Armas y Accesorios", 3),
-    ("camping-pesca", "Camping y Pesca", 4),
-    ("calculadoras", "Calculadoras", 5),
-    ("tecnologia", "Tecnología y Handys", 6),
-    ("teclados-mouse", "Teclados y Mouse", 7),
-    ("hogar-cocina", "Hogar y Cocina", 8),
-    ("salud", "Salud", 9),
-    ("seguridad", "Seguridad", 10),
+    ("armas-accesorios", "Armas y Accesorios", 2),
+    ("seguridad", "Seguridad", 3),
+    ("tecnologia", "Tecnología y Handys", 4),
+    ("teclados-mouse", "Teclados y Mouse", 5),
+    ("soportes", "Soportes para Celular", 6),
+    ("calculadoras", "Calculadoras", 7),
+    ("camping-pesca", "Camping y Pesca", 8),
+    ("hogar-cocina", "Hogar y Cocina", 9),
+    ("salud", "Salud", 10),
 ]
 
 
 def _clasificar_por_nombre(nombre: str) -> str:
-    """Clasificador de respaldo por palabras clave si un producto no está en el JSON."""
+    """Clasificador por palabras clave para auditar y ubicar productos nuevos o manuales."""
     n = nombre.lower()
+
+    # 1. Teclados y Mouse (incluye mouse pads)
     if any(k in n for k in ("teclado", "mouse")):
         return "teclados-mouse"
+
+    # 2. Calculadoras
     if "calculadora" in n:
         return "calculadoras"
-    if any(k in n for k in ("alarma", "timbre", "humo")):
+
+    # 3. Seguridad (alarmas, timbres, humo, PoE cámaras IP)
+    if any(k in n for k in ("alarma", "timbre", "humo", "poe", "cámara ip", "camara ip", "cámaras ip", "camaras ip")):
         return "seguridad"
+
+    # 4. Salud
     if any(k in n for k in ("tensiómetro", "tensiometro", "doppler", "nebulizador", "clínico", "clinico", "audífono", "audifono")):
         return "salud"
+
+    # 5. Hogar y Cocina
     if any(k in n for k in ("balanza", "licuadora", "dispenser", "sacacorchos", "batidora", "horno", "cocina", "220v", "despertador")):
         return "hogar-cocina"
-    if any(k in n for k in ("caña", "fishing", "spinit", "dawahujing", "piedra de afilar", "afilador", "12v", "cuchillo", "mosqueton", "linterna", "encendedor", "bencina", "butano")) and "picana" not in n:
-        return "camping-pesca"
-    if any(k in n for k in ("rifle", "pistola", "pistolera", "mira ", "balin", "posta", "garrafita", "inflador", "hidrogel", "pimienta", "picana", "camuflaje", "correas tacticas", "mascara de airsoft", "aceite siliconado", "kit defensa", "kit fox", "cargadores de repuesto", "bÖro".lower(), "boro")):
+
+    # 6. Armas y Accesorios (rifles, pistolas, PCP, Nitro Pistón, CO2, calibres, miras, defensa)
+    if any(
+        k in n
+        for k in (
+            "rifle",
+            "pistola",
+            "pistolera",
+            "nitro",
+            "piston",
+            "pistón",
+            "pcp",
+            "co2",
+            "aire comprimido",
+            "aires comprimidos",
+            "5,5mm",
+            "5.5mm",
+            "4,5mm",
+            "4.5mm",
+            "6,35mm",
+            "6.35mm",
+            "calibre",
+            "fox ",
+            "bersa",
+            "umarex",
+            "krico",
+            "asg ",
+            "apolo",
+            "b3-3p",
+            "carabina",
+            "escopeta",
+            "resortera",
+            "mira ",
+            "red dot",
+            "balin",
+            "balín",
+            "posta",
+            "garraf",
+            "inflador",
+            "hidrogel",
+            "pimienta",
+            "picana",
+            "camuflaje",
+            "correas tacticas",
+            "correa tactica",
+            "mascara de airsoft",
+            "airsoft",
+            "aceite siliconado",
+            "kit defensa",
+            "kit fox",
+            "cargadores de repuesto",
+            "böro",
+            "boro",
+        )
+    ):
         return "armas-accesorios"
-    if any(k in n for k in ("revelado", "trípode", "tripode", "selfie", "luz led", "mini luz", "filtro", "disparador", "yongnuo", "nikon", "canon", "en-el", "cb-2lfe", "i68+", "lente", "cuadros", "banner", "gigantografia", "promo fotos", "con luz y micrófono")):
+
+    # 7. Camping y Pesca
+    if any(
+        k in n
+        for k in (
+            "caña",
+            "reel",
+            "pesca",
+            "camping",
+            "carpa",
+            "fishing",
+            "spinit",
+            "shimano",
+            "dawahujing",
+            "piedra de afilar",
+            "afilador",
+            "chaira",
+            "12v",
+            "cuchillo",
+            "navaja",
+            "mosqueton",
+            "mosquetón",
+            "linterna",
+            "encendedor",
+            "bencina",
+            "butano",
+            "soplete",
+            "anafe",
+        )
+    ):
+        return "camping-pesca"
+
+    # 8. Fotografía
+    if any(
+        k in n
+        for k in (
+            "revelado",
+            "trípode",
+            "tripode",
+            "selfie",
+            "luz led",
+            "mini luz",
+            "filtro",
+            "disparador",
+            "yongnuo",
+            "nikon",
+            "canon",
+            "en-el",
+            "cb-2lfe",
+            "i68+",
+            "lente",
+            "cuadros",
+            "banner",
+            "gigantografia",
+            "promo fotos",
+            "con luz y micrófono",
+            "fotolibro",
+            "álbum",
+            "album",
+        )
+    ):
         return "fotografia"
-    if any(k in n for k in ("soporte", "porta celular", "bracket", "car phone", "silicona holder", "separable 360", "muñequera", "manubrio")) and "laptop" not in n:
+
+    # 9. Soportes para Celular (auto, moto, bici, magnéticos, ventosa, muñequeras)
+    if any(
+        k in n
+        for k in (
+            "soporte",
+            "porta celular",
+            "bracket",
+            "car phone",
+            "silicona holder",
+            "separable 360",
+            "muñequera",
+            "manubrio",
+        )
+    ) and "laptop" not in n and "notebook" not in n:
         return "soportes"
+
+    # 10. Tecnología y Handys (Baofeng, laptop stand, electrónica general)
     return "tecnologia"
 
 
 class Command(BaseCommand):
-    help = "Reorganiza las 9 categorías, reasigna productos y carga descripciones desde JSON."
+    help = "Reorganiza las 10 categorías en su orden exacto, reasigna productos y carga descripciones."
 
     def handle(self, *args, **options):
         json_path = Path(settings.BASE_DIR) / "catalogo" / "data" / "descripciones_catalogo.json"
@@ -61,11 +201,14 @@ class Command(BaseCommand):
 
         descripciones_map = json.loads(json_path.read_text(encoding="utf-8"))
 
+        movidos = []
+        actualizados_desc = 0
+
         with transaction.atomic():
-            # 1. Asegurar las 9 categorías objetivo con sus nombres y órdenes
+            # 1. Asegurar las 10 categorías objetivo con sus nombres y orden exacto (1 al 10)
             cats = {}
             for slug, nombre, orden in CATEGORIAS_OBJETIVO:
-                cat_obj, creado = Categoria.objects.get_or_create(
+                cat_obj, _ = Categoria.objects.get_or_create(
                     slug=slug,
                     defaults={"nombre": nombre, "orden": orden, "activa": True},
                 )
@@ -83,10 +226,8 @@ class Command(BaseCommand):
                     cat_obj.save(update_fields=cambios)
                 cats[slug] = cat_obj
 
-            # 2. Reasignar categoría y actualizar descripción de cada producto
-            actualizados_cat = 0
-            actualizados_desc = 0
-            for prod in Producto.objects.select_related("categoria").all():
+            # 2. Auditar y reasignar categoría + descripción de cada producto
+            for prod in Producto.objects.select_related("categoria").order_by("id"):
                 info = descripciones_map.get(prod.nombre)
                 if info:
                     nuevo_slug = info["categoria"]
@@ -98,9 +239,10 @@ class Command(BaseCommand):
                 nueva_cat = cats.get(nuevo_slug, cats["tecnologia"])
                 fields_to_update = []
                 if prod.categoria_id != nueva_cat.id:
+                    viejo_slug = prod.categoria.slug if prod.categoria else "sin-categoria"
+                    movidos.append((prod.nombre, viejo_slug, nueva_cat.slug))
                     prod.categoria = nueva_cat
                     fields_to_update.append("categoria")
-                    actualizados_cat += 1
                 if nueva_desc and prod.descripcion != nueva_desc:
                     prod.descripcion = nueva_desc
                     fields_to_update.append("descripcion")
@@ -123,17 +265,23 @@ class Command(BaseCommand):
                     old_cat.activa = False
                     old_cat.save(update_fields=["activa"])
 
-        # 4. Resumen final por categoría
+        # 4. Resumen detallado
         self.stdout.write(
             self.style.SUCCESS(
-                f"Reorganización completa -> Categorías reasignadas: {actualizados_cat} | "
+                f"Reorganización completa -> Categorías reasignadas: {len(movidos)} | "
                 f"Descripciones actualizadas: {actualizados_desc}"
             )
         )
+        if movidos:
+            self.stdout.write("Productos movidos:")
+            for nombre_p, viejo, nuevo in movidos:
+                self.stdout.write(f"  * {nombre_p}: {viejo} -> {nuevo}")
+
         resumen = (
             Categoria.objects.filter(activa=True)
             .annotate(total=Count("productos"))
             .order_by("orden", "nombre")
         )
+        self.stdout.write("Orden final de categorías:")
         for c in resumen:
-            self.stdout.write(f"  - {c.nombre} ({c.slug}): {c.total} productos")
+            self.stdout.write(f"  {c.orden:2d}. {c.nombre} ({c.slug}): {c.total} productos")

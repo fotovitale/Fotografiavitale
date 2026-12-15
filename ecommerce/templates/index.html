@@ -1,14 +1,17 @@
 {% load static %}
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
     <!-- Technical SEO -->
     <title>{% block title %}Fotografía Vitale | Tienda Online, Laboratorio, Tecnología y Outdoor{% endblock %}</title>
-    <meta name="description" content="{% block meta_description %}Tienda online de Fotografía Vitale en San Martín, Mendoza. Comprá fotografía, impresiones, tecnología, gaming, camping, caza y pesca con hasta 3 cuotas sin interés con débito y envíos a todo el país.{% endblock %}">
-    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{% block canonical_path %}{% url 'inicio' %}{% endblock %}">
+    <meta name="description"
+        content="{% block meta_description %}Tienda online de Fotografía Vitale en San Martín, Mendoza. Comprá fotografía, impresiones, tecnología, gaming, camping, caza y pesca con hasta 3 cuotas sin interés con débito y envíos a todo el país.{% endblock %}">
+    <link rel="canonical"
+        href="{{ request.scheme }}://{{ request.get_host }}{% block canonical_path %}{% url 'inicio' %}{% endblock %}">
 
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="{% static 'logochico3.png' %}">
@@ -19,18 +22,22 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Fotografía Vitale">
     <meta property="og:locale" content="es_AR">
-    <meta property="og:title" content="{% block og_title %}Fotografía Vitale | Tienda Online, Laboratorio y Outdoor{% endblock %}">
-    <meta property="og:description" content="Comprá online en Fotografía Vitale: laboratorio fotográfico, tecnología, camping, pesca y cuchillería. Hasta 3 cuotas sin interés con débito y envíos a todo el país.">
+    <meta property="og:title"
+        content="{% block og_title %}Fotografía Vitale | Tienda Online, Laboratorio y Outdoor{% endblock %}">
+    <meta property="og:description"
+        content="Comprá online en Fotografía Vitale: laboratorio fotográfico, tecnología, camping, pesca y cuchillería. Hasta 3 cuotas sin interés con débito y envíos a todo el país.">
     <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'Logo2.jpeg' %}">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="Fotografía Vitale - San Martín, Mendoza">
-    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{% block og_path %}{% url 'inicio' %}{% endblock %}">
+    <meta property="og:url"
+        content="{{ request.scheme }}://{{ request.get_host }}{% block og_path %}{% url 'inicio' %}{% endblock %}">
 
     <!-- Twitter Cards -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Fotografía Vitale | Tienda Online">
-    <meta name="twitter:description" content="Laboratorio fotográfico, tecnología y outdoor en San Martín, Mendoza. Envíos a todo el país.">
+    <meta name="twitter:description"
+        content="Laboratorio fotográfico, tecnología y outdoor en San Martín, Mendoza. Envíos a todo el país.">
     <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'Logo2.jpeg' %}">
 
     <!-- Schema.org: LocalBusiness + ItemList -->
@@ -89,7 +96,8 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
     <style>
@@ -114,7 +122,9 @@
             --shadow-hover: 0 12px 28px rgba(15, 23, 42, 0.11);
         }
 
-        *, *::before, *::after {
+        *,
+        *::before,
+        *::after {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
@@ -144,7 +154,10 @@
             display: block;
         }
 
-        button, a, select, input {
+        button,
+        a,
+        select,
+        input {
             font-family: inherit;
         }
 
@@ -500,7 +513,8 @@
             border: 1.5px solid #e2e8f0;
             background: #ffffff;
             color: var(--text-main);
-            font-size: 16px; /* Evita auto-zoom en Safari iOS */
+            font-size: 16px;
+            /* Evita auto-zoom en Safari iOS */
             font-weight: 500;
             outline: none;
             box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
@@ -547,9 +561,8 @@
             margin: 4px 0 10px;
             border-radius: var(--radius-lg);
             background-color: #16161a;
-            background-image:
-                linear-gradient(180deg, rgba(15, 15, 18, 0.58) 0%, rgba(15, 15, 18, 0.88) 100%),
-                url("{% static 'banner-local.jpg.jpeg' %}");
+            background-image: linear-gradient(180deg, rgba(15, 15, 18, 0.58) 0%, rgba(15, 15, 18, 0.88) 100%),
+            url("{% static 'banner-local.jpg.jpeg' %}");
             background-size: cover;
             background-position: center;
             background-repeat: no-repeat;
@@ -726,7 +739,8 @@
             border: 1.5px solid #e2e8f0;
             background-color: #ffffff;
             color: var(--text-main);
-            font-size: 16px; /* iOS Safari no-zoom */
+            font-size: 16px;
+            /* iOS Safari no-zoom */
             font-weight: 600;
             cursor: pointer;
             outline: none;
@@ -757,6 +771,12 @@
 
         .cat-carousel-section:first-child {
             margin-top: 6px;
+        }
+
+        .cat-carousel-section + .cat-carousel-section {
+            border-top: 2px solid #111111;
+            margin-top: 28px;
+            padding-top: 24px;
         }
 
         .cat-carousel-header {
@@ -1346,8 +1366,15 @@
         }
 
         @keyframes sheetSlideUp {
-            from { transform: translateY(40px); opacity: 0; }
-            to { transform: translateY(0); opacity: 1; }
+            from {
+                transform: translateY(40px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
         }
 
         .modal-qv-close {
@@ -1366,7 +1393,7 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
         }
 
         .qv-scroll-area {
@@ -1418,7 +1445,7 @@
             justify-content: center;
             font-size: 1rem;
             cursor: pointer;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
         }
 
         .qv-thumbs-grid {
@@ -1830,8 +1857,13 @@
             cursor: pointer;
         }
 
-        .btn-prev { left: 8px; }
-        .btn-next { right: 8px; }
+        .btn-prev {
+            left: 8px;
+        }
+
+        .btn-next {
+            right: 8px;
+        }
 
         .footer-comercial {
             margin-top: auto;
@@ -1869,6 +1901,7 @@
             .catalogo-grid {
                 gap: 12px;
             }
+
             .producto-card {
                 padding: 11px;
             }
@@ -1880,6 +1913,7 @@
                 overflow-x: visible;
                 gap: 8px 10px;
             }
+
             .cat-pill {
                 min-height: 38px;
                 padding: 0 14px;
@@ -1891,77 +1925,97 @@
             .app-navbar {
                 height: 64px;
             }
+
             .app-navbar-inner,
             .store-container {
                 padding-left: 24px;
                 padding-right: 24px;
             }
+
             .btn-cart-pill .cart-label-desktop {
                 display: inline;
             }
+
             .compact-hero {
                 padding: 28px 32px;
                 min-height: 196px;
                 max-height: 230px;
             }
+
             .hero-title {
                 font-size: 1.58rem;
             }
+
             .hero-benefits-strip {
                 justify-content: flex-start;
                 gap: 10px 28px;
                 padding: 11px 18px;
             }
+
             .benefit-item {
                 font-size: 0.82rem;
             }
+
             .cat-carousel-title {
                 font-size: 1.82rem;
             }
+
             .cat-carousel-track {
                 gap: 14px;
             }
+
             .cat-carousel-track .producto-card {
                 flex: 0 0 210px;
                 min-width: 210px;
                 max-width: 225px;
             }
+
             .catalogo-grid {
                 grid-template-columns: repeat(3, minmax(0, 1fr));
                 gap: 18px;
             }
+
             .producto-card {
                 padding: 14px;
             }
+
             .producto-card h3 {
                 font-size: 0.94rem;
             }
+
             .precio-actual {
                 font-size: 1.28rem;
             }
+
             .institucional-grid {
                 grid-template-columns: repeat(3, minmax(0, 1fr));
                 gap: 16px;
             }
+
             .modal-qv-overlay {
                 align-items: center;
                 padding: 24px;
             }
+
             .modal-qv-card {
                 border-radius: 20px;
                 max-height: 88vh;
             }
+
             .qv-scroll-area {
                 padding: 28px;
             }
+
             .qv-grid {
                 grid-template-columns: 1fr 1.1fr;
                 gap: 28px;
             }
+
             .qv-main-img-box {
                 max-height: 340px;
                 aspect-ratio: 1 / 1;
             }
+
             .toast-container {
                 left: auto;
                 right: 24px;
@@ -1971,65 +2025,83 @@
         }
 
         @media (min-width: 1024px) {
+
             .mobile-only-btn,
             .mobile-search-strip {
                 display: none !important;
             }
+
             .desktop-nav-search {
                 display: block;
             }
+
             .desktop-nav-links {
                 display: flex;
             }
+
             .brand-title {
                 font-size: 1.15rem;
             }
+
             .categorias-scroll-track {
                 justify-content: center;
                 flex-wrap: wrap;
             }
+
             .catalogo-grid {
                 grid-template-columns: repeat(4, minmax(0, 1fr));
                 gap: 20px;
             }
+
             .cat-carousel-section {
                 overflow: visible;
                 margin-top: 28px;
             }
+
             .cat-carousel-title {
                 font-size: 2rem;
             }
+
             .cat-carousel-track {
                 gap: 16px;
             }
+
             .cat-carousel-track .producto-card {
                 flex: 0 0 calc((100% - 64px) / 4.6);
                 min-width: 220px;
                 max-width: 256px;
             }
+
             .carousel-arrow {
                 display: inline-flex;
             }
+
             .sort-select {
                 font-size: 0.88rem;
             }
         }
     </style>
 </head>
+
 <body>
 
     <!-- 1. NAVBAR STICKY ULTRACOMPACTA -->
     <nav class="app-navbar" aria-label="Navegación principal">
         <div class="app-navbar-inner">
             <div class="nav-left-group">
-                <button type="button" class="nav-icon-btn mobile-only-btn" id="btnOpenDrawer" onclick="toggleDrawer(true)" aria-label="Abrir menú">
+                <button type="button" class="nav-icon-btn mobile-only-btn" id="btnOpenDrawer"
+                    onclick="toggleDrawer(true)" aria-label="Abrir menú">
                     <i class="fa-solid fa-bars"></i>
                 </button>
                 <div class="brand-link">
-                    <button type="button" id="btnLogoEdicion" class="brand-logo-btn {% if modo_edicion %}edicion-activa{% endif %}" onclick="toggleModoEdicionDesdeLogo(event)" title="Modo Edición" aria-label="Modo Edición" style="position: relative; z-index: 20; cursor: pointer;">
+                    <button type="button" id="btnLogoEdicion"
+                        class="brand-logo-btn {% if modo_edicion %}edicion-activa{% endif %}"
+                        onclick="toggleModoEdicionDesdeLogo(event)" title="Modo Edición" aria-label="Modo Edición"
+                        style="position: relative; z-index: 20; cursor: pointer;">
                         <img src="{% static 'logochico3.png' %}" alt="Logo Fotografía Vitale" class="brand-logo">
                     </button>
-                    <a href="{% url 'inicio' %}" class="brand-title" style="text-decoration: none; color: inherit;">Fotografía Vitale</a>
+                    <a href="{% url 'inicio' %}" class="brand-title"
+                        style="text-decoration: none; color: inherit;">Fotografía Vitale</a>
                 </div>
             </div>
 
@@ -2037,25 +2109,33 @@
             <div class="desktop-nav-search">
                 <div class="search-input-wrap">
                     <i class="fa-solid fa-magnifying-glass search-icon"></i>
-                    <input type="search" id="buscadorDesktop" class="search-input-field" placeholder="Buscar productos, revelado, tecnología, camping, pesca..." autocomplete="off" aria-label="Buscar productos">
+                    <input type="search" id="buscadorDesktop" class="search-input-field"
+                        placeholder="Buscar productos, revelado, tecnología, camping, pesca..." autocomplete="off"
+                        aria-label="Buscar productos">
                 </div>
             </div>
 
             <div class="nav-right-group">
                 <div class="desktop-nav-links">
-                    <a href="#institucional" class="desktop-nav-link"><i class="fa-solid fa-camera-retro"></i> Laboratorio y Local</a>
+                    <a href="#institucional" class="desktop-nav-link"><i class="fa-solid fa-camera-retro"></i>
+                        Laboratorio y Local</a>
                     {% if request.user.is_authenticated %}
-                        <a href="{% url 'perfil' %}" class="desktop-nav-link"><i class="fa-solid fa-user"></i> Mi Perfil</a>
-                        <a href="{% url 'logout' %}" class="desktop-nav-link" title="Cerrar sesión"><i class="fa-solid fa-arrow-right-from-bracket"></i></a>
+                    <a href="{% url 'perfil' %}" class="desktop-nav-link"><i class="fa-solid fa-user"></i> Mi Perfil</a>
+                    <a href="{% url 'logout' %}" class="desktop-nav-link" title="Cerrar sesión"><i
+                            class="fa-solid fa-arrow-right-from-bracket"></i></a>
                     {% else %}
-                        <a href="{% url 'login' %}?next={% url 'inicio' %}" class="desktop-nav-link"><i class="fa-solid fa-user"></i> Ingresar</a>
+                    <a href="{% url 'login' %}?next={% url 'inicio' %}" class="desktop-nav-link"><i
+                            class="fa-solid fa-user"></i> Ingresar</a>
                     {% endif %}
                 </div>
 
-                <a href="{% url 'carrito' %}" class="btn-cart-pill tap-active" id="navCartBtn" title="Ver Carrito de Compras">
+                <a href="{% url 'carrito' %}" class="btn-cart-pill tap-active" id="navCartBtn"
+                    title="Ver Carrito de Compras">
                     <i class="fa-solid fa-cart-shopping"></i>
                     <span class="cart-label-desktop">Carrito</span>
-                    <span class="cart-count-badge" id="cartBadgeCat" style="{% if not total_items_carrito %}display: none;{% endif %}">{{ total_items_carrito|default:'0' }}</span>
+                    <span class="cart-count-badge" id="cartBadgeCat"
+                        style="{% if not total_items_carrito %}display: none;{% endif %}">{{
+                        total_items_carrito|default:'0' }}</span>
                 </a>
             </div>
         </div>
@@ -2072,37 +2152,38 @@
                     <span>San Martín, Mendoza · Desde 1943</span>
                 </div>
             </div>
-            <button type="button" class="drawer-close-btn" onclick="toggleDrawer(false)" aria-label="Cerrar menú">&times;</button>
+            <button type="button" class="drawer-close-btn" onclick="toggleDrawer(false)"
+                aria-label="Cerrar menú">&times;</button>
         </div>
 
         <div class="drawer-section">
             <div class="drawer-section-label">Mi Cuenta</div>
             {% if request.user.is_authenticated %}
-                <a href="{% url 'perfil' %}" class="drawer-item">
-                    <i class="fa-solid fa-user-check"></i>
-                    <span>Mi Perfil y Mis Pedidos</span>
-                </a>
-                <a href="{% url 'carrito' %}" class="drawer-item">
-                    <i class="fa-solid fa-bag-shopping"></i>
-                    <span>Mi Carrito</span>
-                </a>
-                <a href="{% url 'logout' %}" class="drawer-item">
-                    <i class="fa-solid fa-arrow-right-from-bracket"></i>
-                    <span>Cerrar Sesión</span>
-                </a>
+            <a href="{% url 'perfil' %}" class="drawer-item">
+                <i class="fa-solid fa-user-check"></i>
+                <span>Mi Perfil y Mis Pedidos</span>
+            </a>
+            <a href="{% url 'carrito' %}" class="drawer-item">
+                <i class="fa-solid fa-bag-shopping"></i>
+                <span>Mi Carrito</span>
+            </a>
+            <a href="{% url 'logout' %}" class="drawer-item">
+                <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                <span>Cerrar Sesión</span>
+            </a>
             {% else %}
-                <a href="{% url 'login' %}?next={% url 'inicio' %}" class="drawer-item">
-                    <i class="fa-solid fa-right-to-bracket"></i>
-                    <span>Ingresar a mi cuenta</span>
-                </a>
-                <a href="{% url 'registro' %}" class="drawer-item">
-                    <i class="fa-solid fa-user-plus"></i>
-                    <span>Crear cuenta</span>
-                </a>
-                <a href="{% url 'carrito' %}" class="drawer-item">
-                    <i class="fa-solid fa-bag-shopping"></i>
-                    <span>Ver Carrito</span>
-                </a>
+            <a href="{% url 'login' %}?next={% url 'inicio' %}" class="drawer-item">
+                <i class="fa-solid fa-right-to-bracket"></i>
+                <span>Ingresar a mi cuenta</span>
+            </a>
+            <a href="{% url 'registro' %}" class="drawer-item">
+                <i class="fa-solid fa-user-plus"></i>
+                <span>Crear cuenta</span>
+            </a>
+            <a href="{% url 'carrito' %}" class="drawer-item">
+                <i class="fa-solid fa-bag-shopping"></i>
+                <span>Ver Carrito</span>
+            </a>
             {% endif %}
         </div>
 
@@ -2117,10 +2198,11 @@
                 <span>Ofertas y Destacados</span>
             </button>
             {% for cat in categorias %}
-                <button type="button" class="drawer-item" onclick="seleccionarRubroDesdeDrawer('{{ cat.slug }}')">
-                    <i class="fa-solid {% if 'foto' in cat.slug %}fa-camera-retro{% elif 'tec' in cat.slug %}fa-gamepad{% elif 'outdoor' in cat.slug %}fa-campground{% else %}fa-tag{% endif %}"></i>
-                    <span>{{ cat.nombre }}</span>
-                </button>
+            <button type="button" class="drawer-item" onclick="seleccionarRubroDesdeDrawer('{{ cat.slug }}')">
+                <i
+                    class="fa-solid {% if 'foto' in cat.slug %}fa-camera-retro{% elif 'tec' in cat.slug %}fa-gamepad{% elif 'outdoor' in cat.slug %}fa-campground{% else %}fa-tag{% endif %}"></i>
+                <span>{{ cat.nombre }}</span>
+            </button>
             {% endfor %}
         </div>
 
@@ -2130,7 +2212,8 @@
                 <i class="fa-solid fa-location-dot"></i>
                 <span>Ubicación, Horarios y Laboratorio</span>
             </a>
-            <a href="https://wa.me/{{ numero_wsp }}?text=Hola!%20Tengo%20una%20consulta%20en%20Fotograf%C3%ADa%20Vitale." target="_blank" rel="noopener noreferrer" class="drawer-item">
+            <a href="https://wa.me/{{ numero_wsp }}?text=Hola!%20Tengo%20una%20consulta%20en%20Fotograf%C3%ADa%20Vitale."
+                target="_blank" rel="noopener noreferrer" class="drawer-item">
                 <i class="fa-brands fa-whatsapp" style="color: var(--whatsapp);"></i>
                 <span>Atención por WhatsApp</span>
             </a>
@@ -2146,8 +2229,11 @@
     <div class="mobile-search-strip">
         <div class="search-input-wrap">
             <i class="fa-solid fa-magnifying-glass search-icon"></i>
-            <input type="search" id="buscador" class="search-input-field" placeholder="Buscar productos, revelado, tecnología, camping, pesca..." autocomplete="off" aria-label="Buscar productos">
-            <button type="button" class="search-clear-btn" id="btnLimpiarBusqueda" onclick="limpiarBusqueda()" aria-label="Limpiar búsqueda">
+            <input type="search" id="buscador" class="search-input-field"
+                placeholder="Buscar productos, revelado, tecnología, camping, pesca..." autocomplete="off"
+                aria-label="Buscar productos">
+            <button type="button" class="search-clear-btn" id="btnLimpiarBusqueda" onclick="limpiarBusqueda()"
+                aria-label="Limpiar búsqueda">
                 <i class="fa-solid fa-circle-xmark"></i>
             </button>
         </div>
@@ -2164,7 +2250,8 @@
 
         <!-- TIRA LIMPIA DE BENEFICIOS DEBAJO DEL BANNER -->
         <div class="hero-benefits-strip" aria-label="Beneficios de compra">
-            <span class="benefit-item"><i class="fa-solid fa-bolt"></i> GOcuotas hasta 3 cuotas sin interés con débito</span>
+            <span class="benefit-item"><i class="fa-solid fa-bolt"></i> GOcuotas hasta 3 cuotas sin interés con
+                débito</span>
             <span class="benefit-item"><i class="fa-solid fa-credit-card"></i> Mercado Pago</span>
             <span class="benefit-item"><i class="fa-solid fa-truck-fast"></i> Envíos con Correo Argentino</span>
         </div>
@@ -2172,26 +2259,31 @@
         <!-- 5. TIRA HORIZONTAL INTERACTIVA DE RUBROS / CATEGORÍAS -->
         <section class="catalog-controls-wrap" aria-label="Filtros de catálogo">
             <div class="categorias-scroll-track" id="categoriasBar">
-                <button type="button" class="cat-pill btn-filtro activo" data-cat="todos" onclick="filtrarCategoria('todos', this)">
+                <button type="button" class="cat-pill btn-filtro activo" data-cat="todos"
+                    onclick="filtrarCategoria('todos', this)">
                     <i class="fa-solid fa-border-all"></i>
                     <span>Todos ({{ total_productos }})</span>
                 </button>
-                <button type="button" class="cat-pill btn-filtro" data-cat="ofertas" onclick="filtrarCategoria('ofertas', this)">
+                <button type="button" class="cat-pill btn-filtro" data-cat="ofertas"
+                    onclick="filtrarCategoria('ofertas', this)">
                     <i class="fa-solid fa-fire"></i>
                     <span>Destacados</span>
                 </button>
                 {% for cat in categorias %}
-                    <button type="button" class="cat-pill btn-filtro" data-cat="{{ cat.slug }}" onclick="filtrarCategoria('{{ cat.slug }}', this)">
-                        <i class="fa-solid {% if 'foto' in cat.slug %}fa-camera-retro{% elif 'soporte' in cat.slug %}fa-mobile-screen-button{% elif 'arma' in cat.slug %}fa-crosshairs{% elif 'camp' in cat.slug or 'pesca' in cat.slug or 'outdoor' in cat.slug %}fa-campground{% elif 'calc' in cat.slug %}fa-calculator{% elif 'teclado' in cat.slug or 'mouse' in cat.slug %}fa-computer-mouse{% elif 'tec' in cat.slug %}fa-microchip{% elif 'hogar' in cat.slug or 'cocina' in cat.slug %}fa-blender{% elif 'salud' in cat.slug %}fa-heart-pulse{% elif 'seguridad' in cat.slug %}fa-shield-halved{% else %}fa-tag{% endif %}"></i>
-                        <span>{{ cat.nombre }}</span>
-                    </button>
+                <button type="button" class="cat-pill btn-filtro" data-cat="{{ cat.slug }}"
+                    onclick="filtrarCategoria('{{ cat.slug }}', this)">
+                    <i
+                        class="fa-solid {% if 'foto' in cat.slug %}fa-camera-retro{% elif 'soporte' in cat.slug %}fa-mobile-screen-button{% elif 'arma' in cat.slug %}fa-crosshairs{% elif 'camp' in cat.slug or 'pesca' in cat.slug or 'outdoor' in cat.slug %}fa-campground{% elif 'calc' in cat.slug %}fa-calculator{% elif 'teclado' in cat.slug or 'mouse' in cat.slug %}fa-computer-mouse{% elif 'tec' in cat.slug %}fa-microchip{% elif 'hogar' in cat.slug or 'cocina' in cat.slug %}fa-blender{% elif 'salud' in cat.slug %}fa-heart-pulse{% elif 'seguridad' in cat.slug %}fa-shield-halved{% else %}fa-tag{% endif %}"></i>
+                    <span>{{ cat.nombre }}</span>
+                </button>
                 {% endfor %}
             </div>
 
             <div class="toolbar-row">
                 <span class="results-counter" id="contadorResultados">{{ total_productos }} productos</span>
                 <div class="sort-select-wrap">
-                    <select id="select-orden" class="sort-select" onchange="aplicarFiltros()" aria-label="Ordenar productos">
+                    <select id="select-orden" class="sort-select" onchange="aplicarFiltros()"
+                        aria-label="Ordenar productos">
                         <option value="predeterminado">Ordenar: Destacados</option>
                         <option value="precio-menor">Precio: Menor a Mayor</option>
                         <option value="precio-mayor">Precio: Mayor a Menor</option>
@@ -2231,9 +2323,14 @@
                         <i class="fa-solid fa-chevron-down inst-chevron"></i>
                     </summary>
                     <div class="inst-body">
-                        Revelado químico real de alta durabilidad —colores fieles que no se borran con el tiempo— en todos los tamaños estándar, desde 9x13 hasta 30x40 cm. Imprimimos directo desde tu celular o WhatsApp, hacemos fotos carnet al instante (DNI, pasaporte, licencias y trámites), ampliaciones, marcos y portarretratos, además de digitalización y recuperación de fotos antiguas para que tus recuerdos duren toda la vida.
+                        Revelado químico real de alta durabilidad —colores fieles que no se borran con el tiempo— en
+                        todos los tamaños estándar, desde 9x13 hasta 30x40 cm. Imprimimos directo desde tu celular o
+                        WhatsApp, hacemos fotos carnet al instante (DNI, pasaporte, licencias y trámites), ampliaciones,
+                        marcos y portarretratos, además de digitalización y recuperación de fotos antiguas para que tus
+                        recuerdos duren toda la vida.
                         <br>
-                        <a href="https://wa.me/{{ numero_wsp }}?text=Hola!%20Quiero%20consultar%20por%20revelado%20e%20impresiones%20de%20laboratorio." target="_blank" rel="noopener noreferrer" class="inst-cta-link">
+                        <a href="https://wa.me/{{ numero_wsp }}?text=Hola!%20Quiero%20consultar%20por%20revelado%20e%20impresiones%20de%20laboratorio."
+                            target="_blank" rel="noopener noreferrer" class="inst-cta-link">
                             <i class="fa-brands fa-whatsapp" style="color: var(--whatsapp);"></i> Consultar Laboratorio
                         </a>
                     </div>
@@ -2250,9 +2347,12 @@
                     <div class="inst-body">
                         <strong>Dirección:</strong> 9 de Julio 73, San Martín, Mendoza (CP 5570).<br>
                         <strong>Horarios:</strong> Lunes a Sábados de 09:00 a 13:00 y de 17:00 a 21:00 hs.<br>
-                        Comprá online con retiro gratis en mostrador o envíos a domicilio y sucursal por Correo Argentino.
+                        Comprá online con retiro gratis en mostrador o envíos a domicilio y sucursal por Correo
+                        Argentino.
                         <div style="margin-top: 10px; border-radius: 10px; overflow: hidden;">
-                            <iframe src="https://www.google.com/maps?q=9+de+Julio+73,+San+Martin,+Mendoza&output=embed" width="100%" height="150" style="border:0;" allowfullscreen="" loading="lazy" title="Mapa Fotografía Vitale"></iframe>
+                            <iframe src="https://www.google.com/maps?q=9+de+Julio+73,+San+Martin,+Mendoza&output=embed"
+                                width="100%" height="150" style="border:0;" allowfullscreen="" loading="lazy"
+                                title="Mapa Fotografía Vitale"></iframe>
                         </div>
                     </div>
                 </details>
@@ -2266,8 +2366,12 @@
                         <i class="fa-solid fa-chevron-down inst-chevron"></i>
                     </summary>
                     <div class="inst-body">
-                        <p>Fotografía Vitale es un negocio familiar creado en 1943. Desde nuestros inicios nos hemos dedicado con pasión al revelado y procesamiento de imágenes, sumando con el tiempo nuevos rubros como tecnología, computación y equipamiento para camping, caza y pesca.</p>
-                        <p style="margin-top: 8px;">Nuestra visión es seguir adaptándonos a los avances tecnológicos para ofrecer soluciones prácticas, actuales y de calidad a las familias de nuestra comunidad.</p>
+                        <p>Fotografía Vitale es un negocio familiar creado en 1943. Desde nuestros inicios nos hemos
+                            dedicado con pasión al revelado y procesamiento de imágenes, sumando con el tiempo nuevos
+                            rubros como tecnología, computación y equipamiento para camping, caza y pesca.</p>
+                        <p style="margin-top: 8px;">Nuestra visión es seguir adaptándonos a los avances tecnológicos
+                            para ofrecer soluciones prácticas, actuales y de calidad a las familias de nuestra
+                            comunidad.</p>
                     </div>
                 </details>
             </div>
@@ -2275,9 +2379,11 @@
     </div>
 
     <!-- 8. MODAL DETALLE DE PRODUCTO (QUICK VIEW CON STICKY BOTTOM BAR EN MÓVIL) -->
-    <div id="modalQuickView" class="modal-qv-overlay" onclick="cerrarQuickView()" role="dialog" aria-modal="true" aria-label="Detalle del producto">
+    <div id="modalQuickView" class="modal-qv-overlay" onclick="cerrarQuickView()" role="dialog" aria-modal="true"
+        aria-label="Detalle del producto">
         <div class="modal-qv-card" onclick="event.stopPropagation()">
-            <button type="button" class="modal-qv-close" onclick="cerrarQuickView()" aria-label="Cerrar detalle">&times;</button>
+            <button type="button" class="modal-qv-close" onclick="cerrarQuickView()"
+                aria-label="Cerrar detalle">&times;</button>
             <div class="qv-scroll-area">
                 <div id="quickViewContent" class="qv-grid"></div>
             </div>
@@ -2289,9 +2395,11 @@
     <div id="modalZoom" class="img-zoom-modal" onclick="cerrarZoom()">
         <button type="button" class="img-zoom-close" aria-label="Cerrar zoom">&times;</button>
         <div class="modal-content-wrapper" onclick="event.stopPropagation()">
-            <button type="button" id="btnPrevZoom" class="btn-nav-zoom btn-prev" onclick="cambiarFotoModal(-1)" aria-label="Foto anterior"><i class="fa-solid fa-chevron-left"></i></button>
+            <button type="button" id="btnPrevZoom" class="btn-nav-zoom btn-prev" onclick="cambiarFotoModal(-1)"
+                aria-label="Foto anterior"><i class="fa-solid fa-chevron-left"></i></button>
             <img id="imgZoomAmpliada" src="" alt="Imagen ampliada del producto">
-            <button type="button" id="btnNextZoom" class="btn-nav-zoom btn-next" onclick="cambiarFotoModal(1)" aria-label="Foto siguiente"><i class="fa-solid fa-chevron-right"></i></button>
+            <button type="button" id="btnNextZoom" class="btn-nav-zoom btn-next" onclick="cambiarFotoModal(1)"
+                aria-label="Foto siguiente"><i class="fa-solid fa-chevron-right"></i></button>
         </div>
     </div>
 
@@ -2299,7 +2407,8 @@
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
     <!-- Botón flotante WhatsApp (se oculta automáticamente cuando se abre el detalle con sticky bar) -->
-    <a href="https://wa.me/{{ numero_wsp }}?text=Hola!%20Estuve%20viendo%20la%20tienda%20online%20de%20Fotograf%C3%ADa%20Vitale%20y%20quer%C3%ADa%20hacer%20una%20consulta." class="whatsapp-float" target="_blank" rel="noopener noreferrer" aria-label="Consultar por WhatsApp">
+    <a href="https://wa.me/{{ numero_wsp }}?text=Hola!%20Estuve%20viendo%20la%20tienda%20online%20de%20Fotograf%C3%ADa%20Vitale%20y%20quer%C3%ADa%20hacer%20una%20consulta."
+        class="whatsapp-float" target="_blank" rel="noopener noreferrer" aria-label="Consultar por WhatsApp">
         <i class="fa-brands fa-whatsapp"></i>
     </a>
 
@@ -2319,9 +2428,9 @@
 
     <script>
         const NUMERO_WSP = "{{ numero_wsp }}";
-        let promos = {{ promos_json|safe }};
-        let productosTotales = {{ productos_json|safe }};
-        const categoriasTotales = {{ categorias_json|safe }};
+        let promos = {{ promos_json| safe }};
+        let productosTotales = {{ productos_json| safe }};
+        const categoriasTotales = {{ categorias_json| safe }};
         let sortablesCarruseles = [];
         let sortableGrilla = null;
         const FALLBACK_IMG = "{% static 'logochico3.png' %}";
@@ -2436,7 +2545,7 @@
             const prod = productosTotales.find(p => p.id === prodId);
             if (!prod) return;
 
-            fetch(`/api/producto/${prodId}/vista/`, { method: 'GET', headers: { 'X-Requested-With': 'XMLHttpRequest' } }).catch(() => {});
+            fetch(`/api/producto/${prodId}/vista/`, { method: 'GET', headers: { 'X-Requested-With': 'XMLHttpRequest' } }).catch(() => { });
 
             currentQVProduct = prod;
             currentQVActivePhotoIndex = 0;
@@ -2450,12 +2559,12 @@
 
             const thumbsHTML = fotos.length > 1
                 ? `<div class="qv-thumbs-grid miniaturas-galeria">` +
-                    fotos.map((f, i) => `
+                fotos.map((f, i) => `
                         <img src="${f}" class="qv-thumb img-miniatura ${i === 0 ? 'activa' : ''}"
                              onclick="cambiarFotoQV(this, '${f}', ${i})"
                              alt="Foto ${i + 1} de ${prod.nombre}">
                     `).join('') +
-                  `</div>`
+                `</div>`
                 : '';
 
             let precioHTML = '';
@@ -2659,6 +2768,7 @@
             if (s.includes('calc')) return 'fa-calculator';
             if (s.includes('teclado') || s.includes('mouse')) return 'fa-computer-mouse';
             if (s.includes('tec') || s.includes('comp')) return 'fa-microchip';
+            if (s.includes('outdoor') || s.includes('camp') || s.includes('pesca') || s.includes('caza')) return 'fa-campground';
             if (s.includes('hogar') || s.includes('cocina')) return 'fa-blender';
             if (s.includes('salud')) return 'fa-heart-pulse';
             if (s.includes('seguridad')) return 'fa-shield-halved';
@@ -2811,7 +2921,7 @@
                 url.searchParams.delete('cat');
                 url.searchParams.delete('q');
                 window.history.replaceState({}, '', url.toString());
-            } catch (_) {}
+            } catch (_) { }
 
             aplicarFiltros();
         }
@@ -3096,7 +3206,7 @@
                 if (cat === 'todos') url.searchParams.delete('cat');
                 else url.searchParams.set('cat', cat);
                 window.history.replaceState({}, '', url.toString());
-            } catch (_) {}
+            } catch (_) { }
 
             aplicarFiltros();
         }
@@ -3151,16 +3261,16 @@
             }
 
             {% if messages %}
-                {% for message in messages %}
-                    showToast("{{ message|escapejs }}", "{{ message.tags|default:'info' }}");
-                {% endfor %}
+            {% for message in messages %}
+            showToast("{{ message|escapejs }}", "{{ message.tags|default:'info' }}");
+            {% endfor %}
             {% endif %}
         });
-        window.obtenerProductoPorId = function(id) {
+        window.obtenerProductoPorId = function (id) {
             return productosTotales.find(p => p.id === id) || null;
         };
 
-        window.onProductoGuardado = function(prod, promo, esNuevo) {
+        window.onProductoGuardado = function (prod, promo, esNuevo) {
             if (esNuevo) {
                 productosTotales.push(prod);
                 if (prod.destacado && promo) promos.push(promo);
@@ -3180,23 +3290,24 @@
             aplicarFiltros();
         };
 
-        window.onProductoEstadoCambiado = function(prod) {
+        window.onProductoEstadoCambiado = function (prod) {
             const idx = productosTotales.findIndex(p => p.id === prod.id);
             if (idx >= 0) productosTotales[idx] = prod;
             aplicarFiltros();
         };
 
-        window.onProductoEliminado = function(id) {
+        window.onProductoEliminado = function (id) {
             productosTotales = productosTotales.filter(p => p.id !== id);
             promos = promos.filter(p => p.id !== id);
             aplicarFiltros();
         };
 
-        window.onOrdenActualizado = function(ordenList) {
+        window.onOrdenActualizado = function (ordenList) {
             if (!Array.isArray(ordenList)) return;
             const map = new Map(ordenList.map(o => [o.id, o.orden]));
             productosTotales.forEach(p => { if (map.has(p.id)) p.orden = map.get(p.id); });
         };
     </script>
 </body>
+
 </html>
