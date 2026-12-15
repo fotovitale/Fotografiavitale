@@ -6,6 +6,7 @@ categorías vacías anteriores y cargar las descripciones desde
 `catalogo/data/descripciones_catalogo.json`.
 """
 import json
+import re
 from pathlib import Path
 
 from django.conf import settings
@@ -13,7 +14,17 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Count, ProtectedError
 
-from catalogo.models import Categoria, Producto
+from catalogo.models import Categoria, Producto, generar_slug_unico
+
+RENOMBRES_SEGUROS = {
+    "linterna/picana electrica": "Linterna Táctica para Defensa Personal Antirrobo",
+    "picana electrica manopla": "Linterna para Defensa Personal Antirrobo Modelo Manopla",
+    "picana electricaanillo": "Linterna para Defensa Personal Antirrobo Modelo Anillo",
+    "picana electrica anillo": "Linterna para Defensa Personal Antirrobo Modelo Anillo",
+    "picana electrica usb chargue": "Linterna para Defensa Personal Antirrobo Recargable USB",
+    "picana electrica usb charge": "Linterna para Defensa Personal Antirrobo Recargable USB",
+    "picana electrica llave de auto": "Linterna para Defensa Personal Antirrobo Modelo Llave de Auto",
+}
 
 CATEGORIAS_OBJETIVO = [
     ("fotografia", "Fotografía", 1),
@@ -93,7 +104,8 @@ def _clasificar_por_nombre(nombre: str) -> str:
             "inflador",
             "hidrogel",
             "pimienta",
-            "picana",
+            "defensa personal",
+            "antirrobo",
             "camuflaje",
             "correas tacticas",
             "correa tactica",
@@ -202,6 +214,7 @@ class Command(BaseCommand):
         descripciones_map = json.loads(json_path.read_text(encoding="utf-8"))
 
         movidos = []
+        renombrados = []
         actualizados_desc = 0
 
         with transaction.atomic():
@@ -226,8 +239,29 @@ class Command(BaseCommand):
                     cat_obj.save(update_fields=cambios)
                 cats[slug] = cat_obj
 
-            # 2. Auditar y reasignar categoría + descripción de cada producto
+            # 2. Renombrar productos sensibles para pasarelas de pago y auditar categoría + descripción
             for prod in Producto.objects.select_related("categoria").order_by("id"):
+                fields_to_update = []
+
+                nombre_clave = " ".join((prod.nombre or "").strip().lower().split())
+                nuevo_nombre = RENOMBRES_SEGUROS.get(nombre_clave)
+                if not nuevo_nombre and "picana" in nombre_clave:
+                    limpio = re.sub(r"(?i)\b(?:linterna\s*/\s*)?picana(?:\s+el[eé]ctrica)?\b", "", prod.nombre).strip(" -/")
+                    nuevo_nombre = (
+                        f"Linterna para Defensa Personal Antirrobo {limpio}".strip()
+                        if limpio
+                        else "Linterna para Defensa Personal Antirrobo"
+                    )
+
+                if nuevo_nombre and prod.nombre != nuevo_nombre:
+                    renombrados.append((prod.nombre, nuevo_nombre))
+                    prod.nombre = nuevo_nombre
+                    prod.slug = generar_slug_unico(prod, nuevo_nombre)
+                    fields_to_update.extend(["nombre", "slug"])
+                elif "picana" in (prod.slug or "").lower():
+                    prod.slug = generar_slug_unico(prod, prod.nombre)
+                    fields_to_update.append("slug")
+
                 info = descripciones_map.get(prod.nombre)
                 if info:
                     nuevo_slug = info["categoria"]
@@ -235,9 +269,14 @@ class Command(BaseCommand):
                 else:
                     nuevo_slug = _clasificar_por_nombre(prod.nombre)
                     nueva_desc = prod.descripcion
+                    if nueva_desc and "picana" in nueva_desc.lower():
+                        nueva_desc = re.sub(
+                            r"(?i)\b(?:linterna\s*/\s*)?picana(?:\s+el[eé]ctrica)?\b",
+                            "linterna para defensa personal antirrobo",
+                            nueva_desc,
+                        )
 
                 nueva_cat = cats.get(nuevo_slug, cats["tecnologia"])
-                fields_to_update = []
                 if prod.categoria_id != nueva_cat.id:
                     viejo_slug = prod.categoria.slug if prod.categoria else "sin-categoria"
                     movidos.append((prod.nombre, viejo_slug, nueva_cat.slug))
@@ -268,10 +307,15 @@ class Command(BaseCommand):
         # 4. Resumen detallado
         self.stdout.write(
             self.style.SUCCESS(
-                f"Reorganización completa -> Categorías reasignadas: {len(movidos)} | "
+                f"Reorganización completa -> Renombrados: {len(renombrados)} | "
+                f"Categorías reasignadas: {len(movidos)} | "
                 f"Descripciones actualizadas: {actualizados_desc}"
             )
         )
+        if renombrados:
+            self.stdout.write("Productos renombrados:")
+            for viejo_n, nuevo_n in renombrados:
+                self.stdout.write(f"  * {viejo_n} -> {nuevo_n}")
         if movidos:
             self.stdout.write("Productos movidos:")
             for nombre_p, viejo, nuevo in movidos:

@@ -8,12 +8,13 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, ProtectedError, Sum
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse, HttpResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 from catalogo.enviopack import obtener_cotizacion_enviopack
 from pedidos.models import ItemPedido, Pedido
@@ -206,6 +207,7 @@ def _construir_contexto_tienda_unificada(request):
     }
 
 
+@ensure_csrf_cookie
 def index(request):
     """Portada principal unificada con el catálogo interactivo Mobile-First (`/`)."""
     # Si Mercado Pago redirige a la raíz tras un pago aprobado (fallback de URLs anteriores)
@@ -218,6 +220,7 @@ def index(request):
     return render(request, "index.html", context)
 
 
+@ensure_csrf_cookie
 def catalogo(request):
     """Ruta compatible del catálogo (`/catalogo/`) renderizando la misma experiencia unificada."""
     context = _construir_contexto_tienda_unificada(request)
@@ -2054,9 +2057,13 @@ def _guardar_producto_desde_post(request, producto, es_creacion=False):
     producto.nombre = nombre
     producto.categoria = categoria
     producto.precio = precio
+    if producto.precio_oferta is not None and (precio is None or producto.precio_oferta >= precio):
+        producto.precio_oferta = None
     producto.stock = stock
     producto.destacado = destacado
     producto.activo = activo
+    if producto.sku == "":
+        producto.sku = None
     if "descripcion" in request.POST:
         producto.descripcion = (request.POST.get("descripcion") or "").strip()
     if "etiqueta_promo" in request.POST:
@@ -2131,7 +2138,16 @@ def edicion_producto_eliminar(request, pk):
     """Elimina un producto al instante."""
     producto = get_object_or_404(Producto, pk=pk)
     prod_id = producto.id
-    producto.delete()
+    try:
+        producto.delete()
+    except ProtectedError:
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": "Este producto tiene pedidos asociados y no se puede eliminar. Podés pausarlo para ocultarlo de la tienda.",
+            },
+            status=409,
+        )
     return JsonResponse({"ok": True, "id": prod_id})
 
 

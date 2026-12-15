@@ -586,10 +586,34 @@
     }
 
     function obtenerCsrfToken() {
-        const input = document.querySelector('#vitale-csrf-holder input[name="csrfmiddlewaretoken"]');
-        if (input && input.value) return input.value;
         const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-        return match ? decodeURIComponent(match[1]) : '';
+        if (match && match[1]) return decodeURIComponent(match[1]);
+        const input = document.querySelector('#vitale-csrf-holder input[name="csrfmiddlewaretoken"]');
+        return (input && input.value) ? input.value : '';
+    }
+
+    async function parsearRespuestaEdicion(r) {
+        const text = await r.text();
+        let data = null;
+        if (text) {
+            try {
+                data = JSON.parse(text);
+            } catch (_) {
+                data = null;
+            }
+        }
+        if (data && typeof data === 'object') {
+            return { status: r.status, okHttp: r.ok, data };
+        }
+        let errorMsg = `Error del servidor (HTTP ${r.status}).`;
+        if (r.status === 403) {
+            errorMsg = 'Sesión o token de seguridad vencido (403). Recargá la página e intentá de nuevo.';
+        } else if (r.status === 401) {
+            errorMsg = 'Tu sesión expiró. Volvé a iniciar sesión en Modo Edición.';
+        } else if (r.status === 404) {
+            errorMsg = 'No se encontró el producto solicitado.';
+        }
+        return { status: r.status, okHttp: r.ok, data: { ok: false, error: errorMsg } };
     }
 
     function mostrarToastEdicion(msg) {
@@ -612,31 +636,42 @@
         }
         fetch(window.VITALE_EDICION.urls.toggle, {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': obtenerCsrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
             },
             body: JSON.stringify({})
         })
-        .then(r => r.json())
-        .then(data => {
+        .then(parsearRespuestaEdicion)
+        .then(({ data }) => {
             if (data.ok) {
                 window.location.reload();
             } else if (data.requires_auth) {
                 abrirModalAuth();
+            } else {
+                mostrarToastEdicion(data.error || 'No se pudo cambiar el Modo Edición');
             }
+        })
+        .catch(() => {
+            mostrarToastEdicion('Error de conexión al cambiar el Modo Edición');
         });
     }
 
     function salirModoEdicion() {
         fetch(window.VITALE_EDICION.urls.toggle, {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': obtenerCsrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
             },
             body: JSON.stringify({ activo: false })
-        }).then(() => window.location.reload());
+        })
+        .then(() => window.location.reload())
+        .catch(() => window.location.reload());
     }
 
     function abrirModalAuth() {
@@ -660,14 +695,16 @@
 
         fetch(window.VITALE_EDICION.urls.login, {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': obtenerCsrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
             },
             body: JSON.stringify({ username, password })
         })
-        .then(r => r.json())
-        .then(data => {
+        .then(parsearRespuestaEdicion)
+        .then(({ data }) => {
             if (data.ok) {
                 window.location.reload();
             } else {
@@ -761,33 +798,48 @@
 
         const form = document.getElementById('formProductoEdicion');
         const fd = new FormData(form);
+        const csrfToken = obtenerCsrfToken();
+        if (csrfToken) fd.set('csrfmiddlewaretoken', csrfToken);
         fd.set('destacado', document.getElementById('editProdDestacado').checked ? 'true' : 'false');
         fd.set('activo', document.getElementById('editProdActivo').checked ? 'true' : 'false');
 
         const err = document.getElementById('prodEdicionError');
         err.style.display = 'none';
+        const btnGuardar = document.getElementById('btnGuardarProducto');
+        if (btnGuardar) btnGuardar.disabled = true;
 
         fetch(url, {
             method: 'POST',
-            headers: { 'X-CSRFToken': obtenerCsrfToken() },
+            credentials: 'same-origin',
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
             body: fd,
         })
-        .then(r => r.json())
-        .then(data => {
+        .then(parsearRespuestaEdicion)
+        .then(({ data }) => {
             if (!data.ok) {
                 err.textContent = data.error || 'No se pudo guardar el producto.';
                 err.style.display = 'block';
                 return;
             }
             cerrarModalProducto();
-            if (window.onProductoGuardado) {
-                window.onProductoGuardado(data.producto, data.promo, esNuevo);
+            try {
+                if (window.onProductoGuardado) {
+                    window.onProductoGuardado(data.producto, data.promo, esNuevo);
+                }
+            } catch (uiErr) {
+                console.error('Error actualizando la vista tras guardar:', uiErr);
             }
             mostrarToastEdicion(esNuevo ? 'Producto agregado al final' : 'Producto actualizado');
         })
         .catch(() => {
-            err.textContent = 'Error de red al guardar.';
+            err.textContent = 'Error de red al guardar. Verificá tu conexión e intentá de nuevo.';
             err.style.display = 'block';
+        })
+        .finally(() => {
+            if (btnGuardar) btnGuardar.disabled = false;
         });
     }
 
@@ -827,14 +879,25 @@
             () => {
                 fetch(`${window.VITALE_EDICION.urls.editarBase}${id}/estado/`, {
                     method: 'POST',
-                    headers: { 'X-CSRFToken': obtenerCsrfToken() },
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-CSRFToken': obtenerCsrfToken(),
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
                 })
-                .then(r => r.json())
-                .then(data => {
-                    if (data.ok && window.onProductoEstadoCambiado) {
-                        window.onProductoEstadoCambiado(data.producto);
+                .then(parsearRespuestaEdicion)
+                .then(({ data }) => {
+                    if (data.ok) {
+                        if (window.onProductoEstadoCambiado) {
+                            window.onProductoEstadoCambiado(data.producto);
+                        }
                         mostrarToastEdicion(data.activo ? 'Producto activado' : 'Producto pausado');
+                    } else {
+                        mostrarToastEdicion(data.error || 'No se pudo cambiar el estado');
                     }
+                })
+                .catch(() => {
+                    mostrarToastEdicion('Error de red al cambiar el estado');
                 });
             }
         );
@@ -853,14 +916,25 @@
             () => {
                 fetch(`${window.VITALE_EDICION.urls.editarBase}${id}/eliminar/`, {
                     method: 'POST',
-                    headers: { 'X-CSRFToken': obtenerCsrfToken() },
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-CSRFToken': obtenerCsrfToken(),
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
                 })
-                .then(r => r.json())
-                .then(data => {
-                    if (data.ok && window.onProductoEliminado) {
-                        window.onProductoEliminado(data.id);
+                .then(parsearRespuestaEdicion)
+                .then(({ data }) => {
+                    if (data.ok) {
+                        if (window.onProductoEliminado) {
+                            window.onProductoEliminado(data.id);
+                        }
                         mostrarToastEdicion('Producto eliminado');
+                    } else {
+                        mostrarToastEdicion(data.error || 'No se pudo eliminar el producto');
                     }
+                })
+                .catch(() => {
+                    mostrarToastEdicion('Error de red al eliminar el producto');
                 });
             }
         );
@@ -870,18 +944,25 @@
         if (!ids || !ids.length) return;
         fetch(window.VITALE_EDICION.urls.reordenar, {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': obtenerCsrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
             },
             body: JSON.stringify({ ids }),
         })
-        .then(r => r.json())
-        .then(data => {
+        .then(parsearRespuestaEdicion)
+        .then(({ data }) => {
             if (data.ok) {
                 if (window.onOrdenActualizado) window.onOrdenActualizado(data.orden);
                 mostrarToastEdicion('Orden guardado');
+            } else {
+                mostrarToastEdicion(data.error || 'No se pudo guardar el orden');
             }
+        })
+        .catch(() => {
+            mostrarToastEdicion('Error de red al guardar el orden');
         });
     }
 
@@ -892,9 +973,12 @@
         drawer.classList.add('abierto');
         cont.innerHTML = '<p style="font-size:0.86rem; color:#636e72;">Cargando métricas...</p>';
 
-        fetch(window.VITALE_EDICION.urls.metricas)
-            .then(r => r.json())
-            .then(data => {
+        fetch(window.VITALE_EDICION.urls.metricas, {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        })
+            .then(parsearRespuestaEdicion)
+            .then(({ data }) => {
                 if (!data.ok) {
                     cont.innerHTML = '<p style="color:#d63031;">No se pudieron cargar las métricas.</p>';
                     return;
