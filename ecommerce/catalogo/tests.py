@@ -1685,6 +1685,61 @@ class ModoEdicionTests(TestCase):
         self.assertEqual(data["mas_vendidos"][0]["nombre"], "Auriculares Pro")
         self.assertTrue(any(b["id"] == self.p2.id for b in data["bajo_stock"]))
 
+    def test_editar_producto_con_peso_gramos_vacio_y_string(self):
+        from django.core.exceptions import ValidationError
+
+        self.client.force_login(self.staff)
+
+        # 1. Editar enviando peso_gramos="" (vacío) -> debe guardar con HTTP 200 y mantener valor válido
+        resp_vacio = self.client.post(
+            reverse("edicion_producto_editar", args=[self.p1.id]),
+            data={
+                "nombre": self.p1.nombre,
+                "categoria": self.cat.id,
+                "precio": "15000",
+                "stock": "5",
+                "peso_gramos": "",
+                "alto_cm": "",
+                "ancho_cm": "",
+                "largo_cm": "",
+                "destacado": "true",
+                "activo": "true",
+            },
+        )
+        self.assertEqual(resp_vacio.status_code, 200)
+        self.assertTrue(resp_vacio.json()["ok"])
+        self.p1.refresh_from_db()
+        self.assertEqual(self.p1.peso_gramos, 500)
+        self.assertTrue(self.p1.destacado)
+
+        # 2. Editar enviando peso_gramos="500" (string numérico) -> debe guardar con HTTP 200 sin TypeError
+        resp_str = self.client.post(
+            reverse("edicion_producto_editar", args=[self.p1.id]),
+            data={
+                "nombre": self.p1.nombre,
+                "categoria": self.cat.id,
+                "precio": "16000",
+                "stock": "5",
+                "peso_gramos": "500",
+                "alto_cm": "20",
+                "ancho_cm": "15",
+                "largo_cm": "10",
+                "destacado": "false",
+                "activo": "true",
+            },
+        )
+        self.assertEqual(resp_str.status_code, 200)
+        self.assertTrue(resp_str.json()["ok"])
+        self.p1.refresh_from_db()
+        self.assertEqual(self.p1.peso_gramos, 500)
+        self.assertEqual(self.p1.alto_cm, 20)
+        self.assertFalse(self.p1.destacado)
+
+        # 3. clean() ante un string inválido debe lanzar ValidationError y jamás TypeError
+        self.p1.peso_gramos = "invalido"
+        with self.assertRaises(ValidationError):
+            self.p1.clean()
+
 
 
 

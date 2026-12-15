@@ -210,24 +210,58 @@ class Producto(models.Model):
 
     def clean(self):
         super().clean()
-        if self.precio_oferta is not None:
-            if self.precio is None:
+
+        def _parse_int_field(field_name, label):
+            val = getattr(self, field_name)
+            if val is None or val == "":
+                return None
+            if isinstance(val, bool) or not isinstance(val, int):
+                try:
+                    val = int(str(val).strip())
+                except (TypeError, ValueError):
+                    raise ValidationError({field_name: f"El campo {label} debe ser un número entero válido."})
+                setattr(self, field_name, val)
+            return val
+
+        def _parse_decimal_field(field_name, label):
+            val = getattr(self, field_name)
+            if val is None or val == "":
+                return None
+            if not isinstance(val, Decimal):
+                try:
+                    val = Decimal(str(val).strip().replace(",", "."))
+                except Exception:
+                    raise ValidationError({field_name: f"El campo {label} debe ser un número válido."})
+                setattr(self, field_name, val)
+            return val
+
+        precio = _parse_decimal_field("precio", "precio")
+        precio_oferta = _parse_decimal_field("precio_oferta", "precio de oferta")
+
+        if precio_oferta is not None:
+            if precio is None:
                 raise ValidationError(
                     {"precio_oferta": "Para cargar una oferta primero definí el precio normal."}
                 )
-            if self.precio_oferta >= self.precio:
+            if precio_oferta >= precio:
                 raise ValidationError(
                     {"precio_oferta": "El precio de oferta debe ser menor al precio normal."}
                 )
-        if self.peso_gramos is not None and (self.peso_gramos < 1 or self.peso_gramos > 50000):
+
+        peso_gramos = _parse_int_field("peso_gramos", "peso (gramos)")
+        alto_cm = _parse_int_field("alto_cm", "alto (cm)")
+        ancho_cm = _parse_int_field("ancho_cm", "ancho (cm)")
+        largo_cm = _parse_int_field("largo_cm", "largo (cm)")
+
+        if peso_gramos is not None and (peso_gramos < 1 or peso_gramos > 50000):
             raise ValidationError(
                 {"peso_gramos": "El peso debe estar entre 1 y 50000 gramos según los límites de MiCorreo."}
             )
         if (
-            self.alto_cm is not None
-            and self.ancho_cm is not None
-            and self.largo_cm is not None
-            and (self.alto_cm + self.ancho_cm + self.largo_cm) > 300
+            alto_cm is not None
+            and ancho_cm is not None
+            and largo_cm is not None
+            and (alto_cm + ancho_cm + largo_cm) > 300
         ):
             raise ValidationError(
                 "La suma de alto, ancho y largo no puede superar los 300 cm según los límites de MiCorreo."

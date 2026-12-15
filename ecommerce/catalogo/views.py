@@ -2017,6 +2017,22 @@ def edicion_toggle(request):
     return JsonResponse({"ok": True, "modo_edicion": nuevo_estado})
 
 
+def _parsear_entero_seguro(raw_val, default, etiqueta, minimo=0):
+    """Convierte de forma segura un valor de POST o BD a entero, usando default si está vacío."""
+    if raw_val is None:
+        return default, None
+    texto = str(raw_val).strip()
+    if texto == "":
+        return default, None
+    try:
+        valor = int(texto)
+    except ValueError:
+        return None, f"{etiqueta} debe ser un número entero."
+    if valor < minimo:
+        return None, f"{etiqueta} debe ser mayor o igual a {minimo}."
+    return valor, None
+
+
 def _guardar_producto_desde_post(request, producto, es_creacion=False):
     nombre = (request.POST.get("nombre") or "").strip()
     if not nombre:
@@ -2037,13 +2053,29 @@ def _guardar_producto_desde_post(request, producto, es_creacion=False):
         if precio < Decimal("0.01"):
             return None, "El precio debe ser mayor a 0."
 
-    stock_str = (request.POST.get("stock") or "0").strip()
-    try:
-        stock = int(stock_str)
-    except ValueError:
-        return None, "El stock debe ser un número entero."
-    if stock < 0:
-        return None, "El stock no puede ser negativo."
+    stock, err_stock = _parsear_entero_seguro(request.POST.get("stock"), 0, "El stock", minimo=0)
+    if err_stock:
+        return None, err_stock
+
+    # Campos numéricos de logística y orden (parsea tanto POST como posibles strings heredados en BD)
+    campos_enteros = [
+        ("peso_gramos", 500, "El peso (gramos)", 1),
+        ("alto_cm", 15, "El alto (cm)", 1),
+        ("ancho_cm", 15, "El ancho (cm)", 1),
+        ("largo_cm", 15, "El largo (cm)", 1),
+        ("orden", 0, "El orden", 0),
+    ]
+    for campo, default_val, etiqueta, minimo in campos_enteros:
+        valor_actual = getattr(producto, campo, default_val)
+        actual_ok, _ = _parsear_entero_seguro(valor_actual, default_val, etiqueta, minimo=minimo)
+        fallback = actual_ok if actual_ok is not None else default_val
+        if campo in request.POST:
+            parsed, err = _parsear_entero_seguro(request.POST.get(campo), fallback, etiqueta, minimo=minimo)
+            if err:
+                return None, err
+            setattr(producto, campo, parsed)
+        else:
+            setattr(producto, campo, fallback)
 
     destacado_raw = str(request.POST.get("destacado", "")).lower()
     destacado = destacado_raw in ("true", "1", "on", "si", "yes")
