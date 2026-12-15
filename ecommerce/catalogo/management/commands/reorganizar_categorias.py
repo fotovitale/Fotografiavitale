@@ -27,14 +27,14 @@ RENOMBRES_SEGUROS = {
 }
 
 CATEGORIAS_OBJETIVO = [
-    ("fotografia", "Fotografía", 1),
-    ("armas-accesorios", "Armas y Accesorios", 2),
-    ("seguridad", "Seguridad", 3),
-    ("tecnologia", "Tecnología y Handys", 4),
-    ("teclados-mouse", "Teclados y Mouse", 5),
-    ("soportes", "Soportes para Celular", 6),
-    ("calculadoras", "Calculadoras", 7),
-    ("camping-pesca", "Camping y Pesca", 8),
+    ("armas-accesorios", "Armas y Accesorios", 1),
+    ("seguridad", "Seguridad", 2),
+    ("fotografia", "Fotografía", 3),
+    ("camping-pesca", "Camping y Pesca", 4),
+    ("tecnologia", "Tecnología y Handys", 5),
+    ("teclados-mouse", "Teclados y Mouse", 6),
+    ("soportes", "Soportes para Celular", 7),
+    ("calculadoras", "Calculadoras", 8),
     ("hogar-cocina", "Hogar y Cocina", 9),
     ("salud", "Salud", 10),
 ]
