@@ -1735,7 +1735,33 @@ class ModoEdicionTests(TestCase):
         self.assertEqual(self.p1.alto_cm, 20)
         self.assertFalse(self.p1.destacado)
 
-        # 3. clean() ante un string inválido debe lanzar ValidationError y jamás TypeError
+        # 3. Editar un producto cuyos contadores internos (vistas/agregados_carrito) estén corruptos ("") en SQLite
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"UPDATE {Producto._meta.db_table} SET vistas = '', agregados_carrito = '', peso_gramos = '' WHERE id = %s",
+                [self.p1.id],
+            )
+        resp_corrupto = self.client.post(
+            reverse("edicion_producto_editar", args=[self.p1.id]),
+            data={
+                "nombre": self.p1.nombre,
+                "categoria": self.cat.id,
+                "precio": "16500",
+                "stock": "5",
+                "destacado": "true",
+                "activo": "true",
+            },
+        )
+        self.assertEqual(resp_corrupto.status_code, 200)
+        self.assertTrue(resp_corrupto.json()["ok"])
+        self.p1.refresh_from_db()
+        self.assertEqual(self.p1.vistas, 0)
+        self.assertEqual(self.p1.agregados_carrito, 0)
+        self.assertEqual(self.p1.peso_gramos, 500)
+
+        # 4. clean() ante un string inválido debe lanzar ValidationError y jamás TypeError
         self.p1.peso_gramos = "invalido"
         with self.assertRaises(ValidationError):
             self.p1.clean()

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Count, ProtectedError
 
 from catalogo.models import Categoria, Producto, generar_slug_unico
@@ -218,6 +218,30 @@ class Command(BaseCommand):
         actualizados_desc = 0
 
         with transaction.atomic():
+            # 0. Sanear campos numéricos corruptos/vacíos en BD (ej. strings vacíos o NULL heredados en SQLite)
+            tabla_prod = Producto._meta.db_table
+            campos_saneo = [
+                ("vistas", 0),
+                ("agregados_carrito", 0),
+                ("stock", 0),
+                ("orden", 0),
+                ("peso_gramos", 500),
+                ("alto_cm", 15),
+                ("ancho_cm", 15),
+                ("largo_cm", 15),
+            ]
+            saneados_total = 0
+            with connection.cursor() as cursor:
+                for col, default_val in campos_saneo:
+                    cursor.execute(
+                        f"UPDATE {tabla_prod} SET {col} = %s WHERE {col} IS NULL OR TRIM(CAST({col} AS TEXT)) = ''",
+                        [default_val],
+                    )
+                    if cursor.rowcount and cursor.rowcount > 0:
+                        saneados_total += cursor.rowcount
+            if saneados_total:
+                self.stdout.write(f"Campos numéricos vacíos/nulos saneados en productos: {saneados_total}")
+
             # 1. Asegurar las 10 categorías objetivo con sus nombres y orden exacto (1 al 10)
             cats = {}
             for slug, nombre, orden in CATEGORIAS_OBJETIVO:

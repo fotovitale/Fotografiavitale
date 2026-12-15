@@ -2057,7 +2057,7 @@ def _guardar_producto_desde_post(request, producto, es_creacion=False):
     if err_stock:
         return None, err_stock
 
-    # Campos numéricos de logística y orden (parsea tanto POST como posibles strings heredados en BD)
+    # Campos numéricos de logística, orden y contadores internos (normaliza POST y posibles strings heredados en BD)
     campos_enteros = [
         ("peso_gramos", 500, "El peso (gramos)", 1),
         ("alto_cm", 15, "El alto (cm)", 1),
@@ -2076,6 +2076,12 @@ def _guardar_producto_desde_post(request, producto, es_creacion=False):
             setattr(producto, campo, parsed)
         else:
             setattr(producto, campo, fallback)
+
+    for campo_contador in ("vistas", "agregados_carrito"):
+        val_cont, _ = _parsear_entero_seguro(
+            getattr(producto, campo_contador, 0), 0, campo_contador, minimo=0
+        )
+        setattr(producto, campo_contador, val_cont if val_cont is not None else 0)
 
     destacado_raw = str(request.POST.get("destacado", "")).lower()
     destacado = destacado_raw in ("true", "1", "on", "si", "yes")
@@ -2104,7 +2110,7 @@ def _guardar_producto_desde_post(request, producto, es_creacion=False):
         producto.imagen = request.FILES["imagen"]
 
     try:
-        producto.full_clean()
+        producto.full_clean(exclude=["vistas", "agregados_carrito"])
     except ValidationError as exc:
         return None, "; ".join(exc.messages)
 
