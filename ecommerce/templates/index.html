@@ -1136,15 +1136,44 @@
         }
 
         .precio-actual {
-            font-size: 1.14rem;
+            font-size: 1.12rem;
             font-weight: 800;
-            color: var(--text-main);
-            line-height: 1.2;
+            color: #15803d;
+            line-height: 1.15;
             letter-spacing: -0.3px;
         }
 
         .precio-actual.en-oferta {
             color: var(--primary);
+        }
+
+        .precio-actual.consultar {
+            color: var(--text-main);
+        }
+
+        .precio-efectivo-tag {
+            display: block;
+            font-size: 0.67rem;
+            font-weight: 700;
+            color: #15803d;
+            line-height: 1.2;
+            margin-top: 1px;
+        }
+
+        .precio-lista-card {
+            font-size: 0.7rem;
+            font-weight: 500;
+            color: #64748b;
+            line-height: 1.25;
+            margin-top: 3px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .precio-lista-card strong {
+            color: #334155;
+            font-weight: 700;
         }
 
         .micro-cuotas {
@@ -1507,7 +1536,41 @@
         .qv-precio-oferta {
             font-size: 1.55rem;
             font-weight: 800;
+            color: #15803d;
+        }
+
+        .qv-precio-oferta {
             color: var(--primary);
+        }
+
+        .qv-precio-consultar {
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+
+        .qv-efectivo-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #dcfce7;
+            color: #166534;
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+        }
+
+        .qv-precio-lista {
+            font-size: 0.88rem;
+            color: #475569;
+            margin-bottom: 10px;
+            line-height: 1.35;
+        }
+
+        .qv-precio-lista strong {
+            color: var(--text-main);
+            font-weight: 700;
         }
 
         .qv-precio-original {
@@ -2561,25 +2624,40 @@
                 : '';
 
             let precioHTML = '';
-            if (prod.en_oferta && prod.precio_oferta) {
-                precioHTML = `
-                    <div class="qv-price-block">
-                        <span class="qv-precio-original">${prod.precio_normal || ''}</span>
-                        <span class="qv-precio-oferta">${prod.precio_oferta}</span>
-                    </div>
-                `;
+            const precioListaNum = prod.precio_lista_num || (prod.precio_num ? Math.round(prod.precio_num * 1.10) : null);
+            const precioListaStr = prod.precio_lista || (precioListaNum ? formatearPesos(precioListaNum) : null);
+
+            if (prod.precio_num) {
+                if (prod.en_oferta && prod.precio_oferta) {
+                    precioHTML = `
+                        <div class="qv-price-block">
+                            <span class="qv-precio-original">${prod.precio_normal || ''}</span>
+                            <span class="qv-precio-oferta">${prod.precio_oferta}</span>
+                            <span class="qv-efectivo-badge">Efectivo / Transferencia</span>
+                        </div>
+                        <div class="qv-precio-lista">Lista (Mercado Pago / GOcuotas): <strong>${precioListaStr}</strong></div>
+                    `;
+                } else {
+                    precioHTML = `
+                        <div class="qv-price-block">
+                            <span class="qv-precio-normal">${prod.precio}</span>
+                            <span class="qv-efectivo-badge">Efectivo / Transferencia</span>
+                        </div>
+                        <div class="qv-precio-lista">Lista (Mercado Pago / GOcuotas): <strong>${precioListaStr}</strong></div>
+                    `;
+                }
             } else {
                 precioHTML = `
                     <div class="qv-price-block">
-                        <span class="qv-precio-normal">${prod.precio}</span>
+                        <span class="qv-precio-consultar">${prod.precio || 'Consultar'}</span>
                     </div>
                 `;
             }
 
-            const cuotasHTML = (!estaAgotado && prod.precio_num)
+            const cuotasHTML = (!estaAgotado && precioListaNum)
                 ? `<div class="qv-installments-pill">
                        <i class="fa-solid fa-bolt"></i>
-                       <span>Hasta <strong>3 cuotas sin interés de ${formatearPesos(prod.precio_num / 3)}</strong> con débito (GOcuotas)</span>
+                       <span>Hasta <strong>3 cuotas de ${formatearPesos(precioListaNum / 3)}</strong> con débito (GOcuotas)</span>
                    </div>`
                 : '';
 
@@ -2805,17 +2883,30 @@
                 : '';
 
             let precioHTML = '';
-            if (prod.en_oferta && prod.precio_oferta) {
-                precioHTML = `
-                    <span class="precio-anterior">${prod.precio_normal || ''}</span>
-                    <div class="precio-actual en-oferta">${prod.precio_oferta}</div>
-                `;
+            const precioListaNum = prod.precio_lista_num || (prod.precio_num ? Math.round(prod.precio_num * 1.10) : null);
+            const precioListaStr = prod.precio_lista || (precioListaNum ? formatearPesos(precioListaNum) : null);
+
+            if (prod.precio_num) {
+                if (prod.en_oferta && prod.precio_oferta) {
+                    precioHTML = `
+                        <span class="precio-anterior">${prod.precio_normal || ''}</span>
+                        <div class="precio-actual en-oferta">${prod.precio_oferta}</div>
+                        <span class="precio-efectivo-tag">Efectivo / Transferencia</span>
+                        <div class="precio-lista-card">Lista (MP / GOcuotas): <strong>${precioListaStr}</strong></div>
+                    `;
+                } else {
+                    precioHTML = `
+                        <div class="precio-actual">${prod.precio}</div>
+                        <span class="precio-efectivo-tag">Efectivo / Transferencia</span>
+                        <div class="precio-lista-card">Lista (MP / GOcuotas): <strong>${precioListaStr}</strong></div>
+                    `;
+                }
             } else {
-                precioHTML = `<div class="precio-actual">${prod.precio}</div>`;
+                precioHTML = `<div class="precio-actual consultar">${prod.precio || 'Consultar'}</div>`;
             }
 
-            const cuotasCardHTML = (!estaAgotado && prod.precio_num)
-                ? `<div class="micro-cuotas">3x ${formatearPesos(prod.precio_num / 3)} s/interés débito</div>`
+            const cuotasCardHTML = (!estaAgotado && precioListaNum)
+                ? `<div class="micro-cuotas">3x ${formatearPesos(precioListaNum / 3)} con débito (GOcuotas)</div>`
                 : '';
 
             let ctaHTML = '';

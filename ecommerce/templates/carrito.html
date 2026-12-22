@@ -1085,7 +1085,11 @@
             {% if items_carrito %}
                 <div class="items-list">
                     {% for item in items_carrito %}
-                        <div class="item-row">
+                        <div class="item-row"
+                            data-unit-efectivo="{{ item.precio_unitario|unlocalize }}"
+                            data-unit-lista="{{ item.precio_unitario_lista|unlocalize }}"
+                            data-sub-efectivo="{{ item.subtotal|unlocalize }}"
+                            data-sub-lista="{{ item.subtotal_lista|unlocalize }}">
                             <div class="item-info">
                                 {% if item.producto.imagen %}
                                     <img src="{{ item.producto.imagen.url }}" alt="{{ item.producto.nombre }}" class="item-img" loading="lazy">
@@ -1101,7 +1105,7 @@
                                             </span>
                                         {% endif %}
                                     </div>
-                                    <div class="item-price-unit">${{ item.precio_unitario|floatformat:0 }} c/u</div>
+                                    <div class="item-price-unit">${{ item.precio_unitario_lista|floatformat:0 }} c/u</div>
                                 </div>
                             </div>
                             <div class="item-qty-controls">
@@ -1110,7 +1114,7 @@
                                 <a href="{% url 'carrito' %}?agregar={{ item.producto.id }}" class="btn-qty" title="Aumentar">+</a>
                             </div>
                             <div class="item-subtotal">
-                                ${{ item.subtotal|floatformat:0 }}
+                                ${{ item.subtotal_lista|floatformat:0 }}
                             </div>
                             <a href="{% url 'carrito' %}?eliminar={{ item.producto.id }}" class="btn-delete" title="Quitar producto">
                                 <i class="fa-solid fa-xmark"></i>
@@ -1453,7 +1457,7 @@
                                 <div>
                                     <div class="payment-title-row">
                                         <span class="payment-title">Mercado Pago</span>
-                                        <span class="badge-modalidad badge-domicilio" style="margin-left: 0;">Checkout Pro</span>
+                                        <span class="badge-modalidad badge-domicilio" style="margin-left: 0;">Precio de lista</span>
                                     </div>
                                     <div class="payment-desc">
                                         Tarjetas de crédito, débito, dinero en cuenta y todos los medios habilitados en Mercado Pago.
@@ -1479,7 +1483,7 @@
                                     <div class="payment-title-row">
                                         <span class="payment-title">GOcuotas</span>
                                         <span class="badge-gocuotas-promo">
-                                            <i class="fa-solid fa-bolt"></i> Hasta 3 cuotas sin interés con débito
+                                            <i class="fa-solid fa-bolt"></i> Hasta 3 cuotas con débito · Precio de lista
                                         </span>
                                     </div>
                                     <div class="payment-desc">
@@ -1487,7 +1491,7 @@
                                     </div>
                                     <div class="gocuotas-live-box" id="gocuotas-live-box">
                                         <i class="fa-regular fa-calendar-check"></i>
-                                        <span>3 cuotas estimadas de <strong id="gocuotas-cuota-monto">${{ cuota_gocuotas|default:total_con_envio|floatformat:0 }}</strong> sin interés</span>
+                                        <span>3 cuotas estimadas de <strong id="gocuotas-cuota-monto">${{ cuota_gocuotas|default:total_con_envio_lista|floatformat:0 }}</strong></span>
                                     </div>
                                 </div>
                             </div>
@@ -1509,10 +1513,10 @@
                                 <div>
                                     <div class="payment-title-row">
                                         <span class="payment-title">Transferencia bancaria / Efectivo en local</span>
-                                        <span class="badge-modalidad badge-sucursal" style="margin-left: 0;">Sin recargo</span>
+                                        <span class="badge-modalidad badge-sucursal" style="margin-left: 0;">Precio especial</span>
                                     </div>
                                     <div class="payment-desc">
-                                        Confirmá tu pedido ahora y coordiná la transferencia o el pago en efectivo al retirar en San Martín, Mendoza.
+                                        Accedé al <strong>precio especial en efectivo o transferencia</strong>. Confirmá tu pedido ahora y coordiná la transferencia o el pago al retirar en San Martín, Mendoza.
                                     </div>
                                 </div>
                             </div>
@@ -1521,10 +1525,13 @@
                 </div>
 
                 <!-- RESUMEN DE TOTALES -->
-                <div class="totals-summary" id="resumen-totales" data-subtotal="{{ subtotal_productos|unlocalize }}">
+                <div class="totals-summary" id="resumen-totales"
+                    data-subtotal="{{ subtotal_productos|unlocalize }}"
+                    data-subtotal-efectivo="{{ subtotal_efectivo|unlocalize }}"
+                    data-subtotal-lista="{{ subtotal_lista|unlocalize }}">
                     <div class="totals-row">
-                        <span>Subtotal de productos:</span>
-                        <span id="resumen-subtotal">${{ subtotal_productos|floatformat:0 }}</span>
+                        <span>Subtotal de productos <small id="resumen-subtotal-etiqueta" style="color: #64748b; font-weight: 600;">(Precio de lista)</small>:</span>
+                        <span id="resumen-subtotal">${{ subtotal_lista|floatformat:0 }}</span>
                     </div>
                     <div class="totals-row">
                         <span>Costo de envío <span id="resumen-envio-nombre">{% if envio_nombre %}({{ envio_nombre }}){% endif %}</span>:</span>
@@ -1542,7 +1549,7 @@
                     </div>
                     <div class="totals-row final">
                         <span>Total a pagar:</span>
-                        <span class="total-amount" id="resumen-total-final">${{ total_con_envio|floatformat:0 }}</span>
+                        <span class="total-amount" id="resumen-total-final">${{ total_con_envio_lista|floatformat:0 }}</span>
                     </div>
                 </div>
 
@@ -1601,7 +1608,10 @@
             return "$" + entero.toLocaleString("es-AR");
         }
 
-        const subtotal = parseMonto(resumenTotales.dataset.subtotal);
+        const subtotalEfectivo = parseMonto(resumenTotales.dataset.subtotalEfectivo || resumenTotales.dataset.subtotal);
+        const subtotalLista = parseMonto(resumenTotales.dataset.subtotalLista || subtotalEfectivo);
+        const subtotalEl = document.getElementById("resumen-subtotal");
+        const subtotalEtiquetaEl = document.getElementById("resumen-subtotal-etiqueta");
         const envioCostoEl = document.getElementById("resumen-envio-costo");
         const envioNombreEl = document.getElementById("resumen-envio-nombre");
         const totalFinalEl = document.getElementById("resumen-total-final");
@@ -1612,16 +1622,63 @@
         const btnWhatsapp = document.getElementById("btn-whatsapp-checkout") || document.querySelector(".btn-whatsapp-secundario");
         const codigoPostalInput = document.getElementById("codigo_postal");
 
-        function obtenerTotalActual() {
-            const costoActual = formCosto ? parseMonto(formCosto.value) : 0;
-            return subtotal + costoActual;
+        function obtenerCostoEnvioActual() {
+            return formCosto ? parseMonto(formCosto.value) : 0;
         }
 
-        function actualizarCuotaGoCuotas(totalMonto) {
+        function obtenerSubtotalSegunMedio(metodo) {
+            return (metodo === "transferencia" || metodo === "efectivo") ? subtotalEfectivo : subtotalLista;
+        }
+
+        function obtenerTotalActual(metodo) {
+            const m = metodo || obtenerMedioPagoSeleccionado();
+            return obtenerSubtotalSegunMedio(m) + obtenerCostoEnvioActual();
+        }
+
+        function actualizarCuotaGoCuotas(costoEnvioOverride) {
             if (!gocuotasCuotaEl) return;
-            const totalBase = (typeof totalMonto === "number" && !isNaN(totalMonto)) ? totalMonto : obtenerTotalActual();
-            const valorCuota = Math.round(totalBase / 3);
+            const costo = (typeof costoEnvioOverride === "number" && !isNaN(costoEnvioOverride))
+                ? costoEnvioOverride
+                : obtenerCostoEnvioActual();
+            const totalParaGoCuotas = subtotalLista + costo;
+            const valorCuota = Math.round(totalParaGoCuotas / 3);
             gocuotasCuotaEl.textContent = formatearPesos(valorCuota);
+        }
+
+        function actualizarTotalesSegunMedio(metodo, costoEnvioOverride) {
+            const m = metodo || obtenerMedioPagoSeleccionado();
+            const esEfectivo = (m === "transferencia" || m === "efectivo");
+            const subActual = esEfectivo ? subtotalEfectivo : subtotalLista;
+            const costoEnvio = (typeof costoEnvioOverride === "number" && !isNaN(costoEnvioOverride))
+                ? costoEnvioOverride
+                : obtenerCostoEnvioActual();
+            const nuevoTotal = subActual + costoEnvio;
+
+            // Actualizar precios visibles de cada ítem del carrito
+            document.querySelectorAll(".item-row[data-unit-efectivo]").forEach(row => {
+                const unitVal = parseMonto(esEfectivo ? row.dataset.unitEfectivo : row.dataset.unitLista);
+                const subVal = parseMonto(esEfectivo ? row.dataset.subEfectivo : row.dataset.subLista);
+                const unitEl = row.querySelector(".item-price-unit");
+                const subEl = row.querySelector(".item-subtotal");
+                if (unitEl) unitEl.textContent = `${formatearPesos(unitVal)} c/u`;
+                if (subEl) subEl.textContent = formatearPesos(subVal);
+            });
+
+            if (subtotalEl) {
+                subtotalEl.textContent = formatearPesos(subActual);
+            }
+            if (subtotalEtiquetaEl) {
+                subtotalEtiquetaEl.textContent = esEfectivo ? "(Efectivo / Transferencia)" : "(Precio de lista)";
+            }
+            if (totalFinalEl) {
+                totalFinalEl.textContent = formatearPesos(nuevoTotal);
+                totalFinalEl.style.transition = "transform 0.15s ease";
+                totalFinalEl.style.transform = "scale(1.06)";
+                setTimeout(() => {
+                    totalFinalEl.style.transform = "scale(1)";
+                }, 180);
+            }
+            actualizarCuotaGoCuotas(costoEnvio);
         }
 
         function obtenerMedioPagoSeleccionado() {
@@ -1654,6 +1711,7 @@
                 }
             });
             renderizarBotonPrincipalSegunMedio(metodo);
+            actualizarTotalesSegunMedio(metodo);
         }
 
         paymentRadios.forEach(radio => {
@@ -1831,9 +1889,7 @@
             // 3. Ajustar obligatoriedad de la dirección según la modalidad
             aplicarModalidadEnvio(modalidad);
 
-            // 4. Cálculo en tiempo real sin NaN ni borrados
-            const nuevoTotal = subtotal + costoEnvio;
-
+            // 4. Cálculo en tiempo real según medio de pago + envío (sin recargo sobre envío)
             if (envioCostoEl) {
                 if (costoEnvio > 0) {
                     envioCostoEl.textContent = formatearPesos(costoEnvio);
@@ -1846,15 +1902,7 @@
             if (envioNombreEl) {
                 envioNombreEl.textContent = carrierNombre ? `(${carrierNombre})` : "";
             }
-            if (totalFinalEl) {
-                totalFinalEl.textContent = formatearPesos(nuevoTotal);
-                totalFinalEl.style.transition = "transform 0.15s ease";
-                totalFinalEl.style.transform = "scale(1.06)";
-                setTimeout(() => {
-                    totalFinalEl.style.transform = "scale(1)";
-                }, 180);
-            }
-            actualizarCuotaGoCuotas(nuevoTotal);
+            actualizarTotalesSegunMedio(obtenerMedioPagoSeleccionado(), costoEnvio);
 
             // 5. Envío al backend mediante fetch para sincronizar WhatsApp (si hay CP)
             const cpVal = codigoPostalInput ? codigoPostalInput.value.trim() : "";
@@ -2038,7 +2086,6 @@
         } else {
             aplicarModalidadEnvio("LOCAL");
         }
-        actualizarCuotaGoCuotas(obtenerTotalActual());
         actualizarSeleccionMedioPago(obtenerMedioPagoSeleccionado());
 
         // Recuperar estado del botón si el usuario regresa con el historial del navegador (Back button / BFCache)

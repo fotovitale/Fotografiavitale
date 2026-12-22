@@ -8,7 +8,7 @@ Notas de diseño:
 - `Producto.to_mp_item()` deja lista la conversión al formato de ítem que
   pide la API de Mercado Pago (Checkout Pro).
 """
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -280,10 +280,23 @@ class Producto(models.Model):
 
     @property
     def precio_final(self):
-        """Precio que paga el cliente (oferta si existe). None si es "Consultar"."""
+        """Precio vigente del producto (oferta si existe). Equivale al precio Efectivo / Transferencia. None si es 'Consultar'."""
         if self.en_oferta:
             return self.precio_oferta
         return self.precio
+
+    @property
+    def precio_efectivo_transferencia(self):
+        """Precio especial para pago en Efectivo o Transferencia bancaria. None si es 'Consultar'."""
+        return self.precio_final
+
+    @property
+    def precio_lista_mp(self):
+        """Precio de lista para Mercado Pago / GOcuotas (+10% sobre el precio vigente, redondeado a entero sin centavos)."""
+        base = self.precio_efectivo_transferencia
+        if base is None:
+            return None
+        return (base * Decimal("1.10")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
 
     @property
     def hay_stock(self):

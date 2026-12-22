@@ -1,4 +1,4 @@
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import json
 import os
 import secrets
@@ -67,9 +67,11 @@ def _es_modo_edicion(request):
 
 
 def _serializar_promo(producto, index=0):
-    precio_str = _formatear_precio(producto.precio_final)
+    precio_str = _formatear_precio(producto.precio_efectivo_transferencia)
     precio_normal_str = _formatear_precio(producto.precio) if producto.precio else None
     precio_oferta_str = _formatear_precio(producto.precio_oferta) if producto.en_oferta else None
+    precio_lista_val = producto.precio_lista_mp
+    precio_lista_str = _formatear_precio(precio_lista_val) if precio_lista_val is not None else None
     fotos = producto.fotos
     imagen_url = fotos[0] if fotos else ""
     wsp_text = f"Hola! Me interesa la promo de {producto.nombre}"
@@ -82,6 +84,9 @@ def _serializar_promo(producto, index=0):
         "titulo": producto.nombre,
         "descripcion": producto.descripcion or producto.nombre,
         "precio": precio_str,
+        "precio_efectivo": precio_str,
+        "precio_lista": precio_lista_str,
+        "precio_lista_num": float(precio_lista_val) if precio_lista_val is not None else None,
         "precio_raw": float(producto.precio) if producto.precio is not None else None,
         "precio_normal": precio_normal_str,
         "precio_oferta": precio_oferta_str,
@@ -102,9 +107,12 @@ def _serializar_promo(producto, index=0):
 
 
 def _serializar_producto(producto):
-    precio_str = _formatear_precio(producto.precio_final)
+    precio_efectivo_val = producto.precio_efectivo_transferencia
+    precio_lista_val = producto.precio_lista_mp
+    precio_str = _formatear_precio(precio_efectivo_val)
     precio_normal_str = _formatear_precio(producto.precio) if producto.precio else None
     precio_oferta_str = _formatear_precio(producto.precio_oferta) if producto.en_oferta else None
+    precio_lista_str = _formatear_precio(precio_lista_val) if precio_lista_val is not None else None
     
     # Lista de todas las fotos (usando la propiedad optimizada del modelo)
     fotos = producto.fotos
@@ -117,12 +125,16 @@ def _serializar_producto(producto):
         "categoria_id": producto.categoria_id,
         "categoria_nombre": producto.categoria.nombre if producto.categoria else "",
         "precio": precio_str,
+        "precio_efectivo": precio_str,
+        "precio_efectivo_num": float(precio_efectivo_val) if precio_efectivo_val is not None else None,
+        "precio_lista": precio_lista_str,
+        "precio_lista_num": float(precio_lista_val) if precio_lista_val is not None else None,
         "precio_normal": precio_normal_str,
         "precio_oferta": precio_oferta_str,
         "precio_raw": float(producto.precio) if producto.precio is not None else None,
         "precio_oferta_raw": float(producto.precio_oferta) if producto.precio_oferta is not None else None,
         "en_oferta": producto.en_oferta,
-        "precio_num": float(producto.precio_final) if producto.precio_final else None,
+        "precio_num": float(precio_efectivo_val) if precio_efectivo_val is not None else None,
         "stock": producto.stock,
         "hay_stock": producto.hay_stock,
         "se_puede_comprar": producto.se_puede_comprar,
@@ -287,9 +299,10 @@ def carrito(request):
         request.session["carrito"] = carrito_sesion
         request.session.modified = True
 
-    # 2. Reconstruir lista detallada de productos y subtotal
+    # 2. Reconstruir lista detallada de productos con doble precio (Efectivo/Transferencia y Lista MP/GOcuotas)
     items_carrito = []
     subtotal_productos = Decimal("0")
+    subtotal_lista = Decimal("0")
     cantidad_total_articulos = 0
 
     if carrito_sesion:
@@ -301,16 +314,22 @@ def carrito(request):
                 continue
             p_id = int(str_id)
             prod = productos_map.get(p_id)
-            if prod and prod.precio_final:
+            if prod and prod.precio_efectivo_transferencia:
                 cantidad = int(cant) if isinstance(cant, int) else int(cant.get("cantidad", 1))
-                subtotal = prod.precio_final * Decimal(cantidad)
-                subtotal_productos += subtotal
+                precio_ef = prod.precio_efectivo_transferencia
+                precio_ls = prod.precio_lista_mp
+                sub_ef = precio_ef * Decimal(cantidad)
+                sub_ls = precio_ls * Decimal(cantidad)
+                subtotal_productos += sub_ef
+                subtotal_lista += sub_ls
                 cantidad_total_articulos += cantidad
                 items_carrito.append({
                     "producto": prod,
                     "cantidad": cantidad,
-                    "precio_unitario": prod.precio_final,
-                    "subtotal": subtotal,
+                    "precio_unitario": precio_ef,
+                    "precio_unitario_lista": precio_ls,
+                    "subtotal": sub_ef,
+                    "subtotal_lista": sub_ls,
                 })
 
     # 3. Interceptar código postal y cotizar Envíopack
@@ -400,15 +419,16 @@ def carrito(request):
                 pass
 
     total_con_envio = subtotal_productos + costo_envio
+    total_con_envio_lista = subtotal_lista + costo_envio
 
-    # 5. Generar preferencia de Mercado Pago (sumando productos + envío)
+    # 5. Generar preferencia de Mercado Pago (productos a precio de lista + envío sin alteración)
     mp_items = []
     for item in items_carrito:
         mp_items.append({
             "id": str(item["producto"].sku or item["producto"].id),
             "title": item["producto"].nombre[:256],
             "quantity": int(item["cantidad"]),
-            "unit_price": float(item["precio_unitario"]),
+            "unit_price": float(item["precio_unitario_lista"]),
             "currency_id": getattr(settings, "MONEDA", "ARS"),
         })
 
@@ -459,14 +479,17 @@ def carrito(request):
     mensaje_wsp = "\n".join(lineas_wsp)
 
     gocuotas_habilitado = GoCuotasService().tiene_credenciales
-    cuota_gocuotas = (total_con_envio / Decimal("3")).quantize(Decimal("1"))
+    cuota_gocuotas = (total_con_envio_lista / Decimal("3")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
 
     context = {
         "items_carrito": items_carrito,
         "subtotal_productos": subtotal_productos,
+        "subtotal_efectivo": subtotal_productos,
+        "subtotal_lista": subtotal_lista,
         "costo_envio": costo_envio,
         "envio_nombre": envio_nombre,
         "total_con_envio": total_con_envio,
+        "total_con_envio_lista": total_con_envio_lista,
         "cuota_gocuotas": cuota_gocuotas,
         "codigo_postal": codigo_postal,
         "opciones_envio": opciones_envio,
@@ -489,8 +512,11 @@ def carrito(request):
             "costo_envio": float(costo_envio),
             "envio_nombre": envio_nombre,
             "total_con_envio": float(total_con_envio),
+            "total_con_envio_lista": float(total_con_envio_lista),
             "cuota_gocuotas": float(cuota_gocuotas),
             "subtotal_productos": float(subtotal_productos),
+            "subtotal_efectivo": float(subtotal_productos),
+            "subtotal_lista": float(subtotal_lista),
             "total_items_carrito": cantidad_total_articulos,
             "nombre_producto": prod_agregado.nombre if prod_agregado else "",
             "mp_preference_url": mp_preference_url,
@@ -790,7 +816,19 @@ def checkout(request):
             return JsonResponse({"status": "error", "message": "Tu carrito actualmente está vacío."}, status=400)
         return redirect("carrito")
 
-    # Extraer y validar items del carrito
+    # Determinar primero el medio de pago para aplicar precio Efectivo/Transferencia o Lista (MP/GOcuotas)
+    metodo_pago_param = (request.POST.get("metodo_pago") or "").strip().lower()
+    if metodo_pago_param in dict(Pedido.MetodoPago.choices):
+        metodo_pago = metodo_pago_param
+    else:
+        metodo_pago = Pedido.MetodoPago.MERCADOPAGO
+
+    usa_precio_lista = metodo_pago in (
+        Pedido.MetodoPago.MERCADOPAGO,
+        Pedido.MetodoPago.GOCUOTAS,
+    )
+
+    # Extraer y validar items del carrito con el precio correspondiente al medio de pago elegido
     ids = [int(k) for k in carrito_sesion.keys() if str(k).isdigit()]
     productos_map = {p.id: p for p in Producto.objects.filter(id__in=ids, activo=True)}
 
@@ -801,14 +839,15 @@ def checkout(request):
             continue
         p_id = int(str_id)
         prod = productos_map.get(p_id)
-        if prod and prod.precio_final:
+        if prod and prod.precio_efectivo_transferencia:
             cantidad = int(cant) if isinstance(cant, int) else int(cant.get("cantidad", 1))
-            subtotal = prod.precio_final * Decimal(cantidad)
+            precio_unit = prod.precio_lista_mp if usa_precio_lista else prod.precio_efectivo_transferencia
+            subtotal = precio_unit * Decimal(cantidad)
             subtotal_productos += subtotal
             items_carrito.append({
                 "producto": prod,
                 "cantidad": cantidad,
-                "precio_unitario": prod.precio_final,
+                "precio_unitario": precio_unit,
                 "subtotal": subtotal,
             })
 
@@ -852,11 +891,6 @@ def checkout(request):
     )
     metodo_envio_param = request.POST.get("metodo_envio", "").strip()
     costo_envio_param = request.POST.get("costo_envio", "")
-    metodo_pago_param = (request.POST.get("metodo_pago") or "").strip().lower()
-    if metodo_pago_param in dict(Pedido.MetodoPago.choices):
-        metodo_pago = metodo_pago_param
-    else:
-        metodo_pago = Pedido.MetodoPago.MERCADOPAGO
 
     # Recuperar datos del envío cotizado en sesión si no se enviaron explícitamente en el POST
     envio_sesion = request.session.get("envio_seleccionado", {})

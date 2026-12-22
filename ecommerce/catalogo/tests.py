@@ -401,11 +401,11 @@ class CarritoEnviopackTests(TestCase):
         self.assertEqual(resp.context["mp_preference_url"], "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=mp-pref-999")
         self.assertEqual(resp.context["total_con_envio"], Decimal("23500"))
 
-        # Validar que los items enviados a MP incluyan producto y costo de envío
+        # Validar que los items enviados a MP incluyan producto a precio de lista (+10%) y costo de envío sin recargo
         mp_items = mock_crear_mp.call_args[1]["items"]
         self.assertEqual(len(mp_items), 2)
         self.assertEqual(mp_items[0]["title"], "Lente 50mm")
-        self.assertEqual(mp_items[0]["unit_price"], 20000.0)
+        self.assertEqual(mp_items[0]["unit_price"], 22000.0)
         self.assertEqual(mp_items[1]["id"], "ENVIO")
         self.assertEqual(mp_items[1]["unit_price"], 3500.0)
         self.assertIn("Andreani Domicilio", mp_items[1]["title"])
@@ -563,8 +563,8 @@ class CarritoEnviopackTests(TestCase):
         self.assertEqual(pedido.telefono, "2619876543")
         self.assertEqual(pedido.envio_modalidad, "S")
         self.assertEqual(pedido.costo_envio, Decimal("2500"))
-        self.assertEqual(pedido.subtotal, Decimal("16000"))
-        self.assertEqual(pedido.total, Decimal("18500"))
+        self.assertEqual(pedido.subtotal, Decimal("17600"))
+        self.assertEqual(pedido.total, Decimal("20100"))
         self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
         self.assertEqual(pedido.mp_preference_id, "mp-pref-checkout-s")
 
@@ -573,7 +573,7 @@ class CarritoEnviopackTests(TestCase):
         item = pedido.items.first()
         self.assertEqual(item.producto, prod)
         self.assertEqual(item.cantidad, 2)
-        self.assertEqual(item.precio_unitario, Decimal("8000"))
+        self.assertEqual(item.precio_unitario, Decimal("8800"))
 
         # Validar que external_reference enviado a MP sea el ID del pedido
         self.assertEqual(mock_mp.call_args[1]["external_reference"], str(pedido.id))
@@ -620,7 +620,7 @@ class CarritoEnviopackTests(TestCase):
         self.assertEqual(pedido.calle, "San Martín")
         self.assertEqual(pedido.numero, "450")
         self.assertEqual(pedido.localidad, "Mendoza")
-        self.assertEqual(pedido.total, Decimal("15000"))
+        self.assertEqual(pedido.total, Decimal("16200"))
         self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
 
     @patch("pedidos.services.mercadopago.consultar_pago_mp", return_value=None)
@@ -810,7 +810,7 @@ class CarritoEnviopackTests(TestCase):
         self.assertEqual(pedido.envio_nombre, "Retiro por el local")
         self.assertEqual(pedido.envio_modalidad, "LOCAL")
         self.assertEqual(pedido.costo_envio, Decimal("0"))
-        self.assertEqual(pedido.total, Decimal("3500"))
+        self.assertEqual(pedido.total, Decimal("3850"))
         self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
 
     @patch("pedidos.services.mercadopago.consultar_pago_mp", return_value=None)
@@ -1551,13 +1551,13 @@ class CorreoArgentinoCheckoutTests(TestCase):
         pedido = Pedido.objects.get(id=data["pedido_id"])
         self.assertEqual(pedido.metodo_envio, "correo_argentino")
         self.assertEqual(pedido.costo_envio, Decimal("5000"))
-        self.assertEqual(pedido.subtotal, Decimal("10000"))
-        self.assertEqual(pedido.total, Decimal("15000"))
+        self.assertEqual(pedido.subtotal, Decimal("11000"))
+        self.assertEqual(pedido.total, Decimal("16000"))
 
-        # Verificar que el costo de Correo Argentino se sumó como ítem en Mercado Pago
+        # Verificar que el costo de Correo Argentino se sumó como ítem en Mercado Pago (sin +10% en envío)
         items_mp = mock_mp.call_args[1]["items"]
         self.assertEqual(len(items_mp), 2)
-        self.assertEqual(items_mp[0]["unit_price"], 10000.0)
+        self.assertEqual(items_mp[0]["unit_price"], 11000.0)
         self.assertEqual(items_mp[1]["id"], "ENVIO")
         self.assertEqual(items_mp[1]["unit_price"], 5000.0)
         self.assertIn("Correo Argentino", items_mp[1]["title"])
@@ -1766,6 +1766,146 @@ class ModoEdicionTests(TestCase):
         self.p1.peso_gramos = "invalido"
         with self.assertRaises(ValidationError):
             self.p1.clean()
+
+
+class DoblePrecioTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.cat = Categoria.objects.get(slug="tecnologia")
+        cls.prod_normal = Producto.objects.create(
+            nombre="Auriculares Doble Precio",
+            categoria=cls.cat,
+            precio=Decimal("10000.00"),
+            stock=5,
+            activo=True,
+        )
+        cls.prod_oferta = Producto.objects.create(
+            nombre="Mouse Oferta Doble Precio",
+            categoria=cls.cat,
+            precio=Decimal("20000.00"),
+            precio_oferta=Decimal("15000.00"),
+            stock=5,
+            activo=True,
+        )
+        cls.prod_consultar = Producto.objects.create(
+            nombre="Producto Consultar Doble Precio",
+            categoria=cls.cat,
+            precio=None,
+            stock=5,
+            activo=True,
+        )
+
+    def test_propiedades_doble_precio_modelo(self):
+        # Producto normal: base $10.000 -> lista $11.000
+        self.assertEqual(self.prod_normal.precio_efectivo_transferencia, Decimal("10000.00"))
+        self.assertEqual(self.prod_normal.precio_lista_mp, Decimal("11000"))
+
+        # Producto en oferta: base $15.000 -> lista $16.500
+        self.assertEqual(self.prod_oferta.precio_efectivo_transferencia, Decimal("15000.00"))
+        self.assertEqual(self.prod_oferta.precio_lista_mp, Decimal("16500"))
+
+        # Producto Consultar: ambos None
+        self.assertIsNone(self.prod_consultar.precio_efectivo_transferencia)
+        self.assertIsNone(self.prod_consultar.precio_lista_mp)
+
+    @patch("pedidos.services.mercadopago.crear_preferencia")
+    def test_checkout_mercadopago_cobra_precio_lista_sin_recargo_en_envio(self, mock_pref):
+        from pedidos.models import Pedido
+
+        mock_pref.return_value = "https://mp.com/checkout-lista"
+        session = self.client.session
+        session["carrito"] = {str(self.prod_normal.id): 2}  # 2 x $10.000 base -> 2 x $11.000 lista = $22.000
+        session.save()
+
+        resp = self.client.post(
+            reverse("checkout"),
+            {
+                "nombre": "Laura",
+                "apellido": "Gómez",
+                "email": "laura@test.com",
+                "telefono": "2615551122",
+                "calle": "San Martín",
+                "numero": "100",
+                "localidad": "San Martín",
+                "codigo_postal": "5570",
+                "envio_nombre": "Correo Argentino",
+                "envio_modalidad": "D",
+                "costo_envio": "5000",
+                "metodo_pago": "mercadopago",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp.status_code, 200)
+        pedido = Pedido.objects.get(pk=resp.json()["pedido_id"])
+        # Subtotal = 2 * 11000 = 22000; envío = 5000 (sin +10%); total = 27000
+        self.assertEqual(pedido.subtotal, Decimal("22000"))
+        self.assertEqual(pedido.costo_envio, Decimal("5000"))
+        self.assertEqual(pedido.total, Decimal("27000"))
+        item = pedido.items.first()
+        self.assertEqual(item.precio_unitario, Decimal("11000"))
+        mock_pref.assert_called_once()
+        self.assertEqual(mock_pref.call_args.kwargs["pedido"].total, Decimal("27000"))
+        self.assertEqual(mock_pref.call_args.kwargs["costo_envio"], Decimal("5000"))
+
+    def test_checkout_transferencia_cobra_precio_efectivo_sin_recargo_en_envio(self):
+        from pedidos.models import Pedido
+
+        session = self.client.session
+        session["carrito"] = {str(self.prod_normal.id): 2}  # 2 x $10.000 base = $20.000
+        session.save()
+
+        resp = self.client.post(
+            reverse("checkout"),
+            {
+                "nombre": "Carlos",
+                "apellido": "Ruiz",
+                "email": "carlos@test.com",
+                "telefono": "2615553344",
+                "envio_nombre": "Correo Argentino",
+                "envio_modalidad": "LOCAL",
+                "costo_envio": "5000",
+                "metodo_pago": "transferencia",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp.status_code, 200)
+        pedido = Pedido.objects.get(pk=resp.json()["pedido_id"])
+        # Subtotal = 2 * 10000 = 20000; envío = 5000; total = 25000
+        self.assertEqual(pedido.subtotal, Decimal("20000"))
+        self.assertEqual(pedido.costo_envio, Decimal("5000"))
+        self.assertEqual(pedido.total, Decimal("25000"))
+        item = pedido.items.first()
+        self.assertEqual(item.precio_unitario, Decimal("10000"))
+
+    @patch("services.gocuotas.GoCuotasService.crear_checkout")
+    @patch("services.gocuotas.GoCuotasService.tiene_credenciales", new_callable=lambda: property(lambda self: True))
+    def test_checkout_gocuotas_cobra_precio_lista_sin_recargo_en_envio(self, mock_cred, mock_gc):
+        from pedidos.models import Pedido
+
+        mock_gc.return_value = "https://gocuotas.com/checkout-123"
+        session = self.client.session
+        session["carrito"] = {str(self.prod_oferta.id): 1}  # oferta $15.000 -> lista $16.500
+        session.save()
+
+        resp = self.client.post(
+            reverse("checkout"),
+            {
+                "nombre": "Ana",
+                "apellido": "Díaz",
+                "email": "ana@test.com",
+                "telefono": "2615559988",
+                "envio_nombre": "Retiro por el local",
+                "envio_modalidad": "LOCAL",
+                "costo_envio": "3000",
+                "metodo_pago": "gocuotas",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp.status_code, 200)
+        pedido = Pedido.objects.get(pk=resp.json()["pedido_id"])
+        self.assertEqual(pedido.subtotal, Decimal("16500"))
+        self.assertEqual(pedido.costo_envio, Decimal("3000"))
+        self.assertEqual(pedido.total, Decimal("19500"))
 
 
 

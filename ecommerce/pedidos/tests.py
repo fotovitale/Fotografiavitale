@@ -1081,7 +1081,7 @@ class GoCuotasIntegrationTests(TestCase):
                 pedido = Pedido.objects.get(id=body["pedido_id"])
                 self.assertEqual(pedido.metodo_pago, Pedido.MetodoPago.GOCUOTAS)
                 self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
-                self.assertEqual(pedido.total, Decimal("40000.00"))
+                self.assertEqual(pedido.total, Decimal("44000.00"))
 
     def test_webhook_gocuotas_idempotencia_y_validacion_antifraude(self):
         import json
@@ -1182,7 +1182,7 @@ class GoCuotasIntegrationTests(TestCase):
         from django.test import override_settings
         from django.urls import reverse
 
-        # 1. Verificar tarjeta GOcuotas y cálculo de 3 cuotas en carrito.html ($20.000 / 3 = $6.667)
+        # 1. Verificar tarjeta GOcuotas y cálculo de 3 cuotas en carrito.html ($22.000 lista / 3 = $7.333)
         session = self.client.session
         session["carrito"] = {str(self.producto.id): 1}
         session.save()
@@ -1190,9 +1190,9 @@ class GoCuotasIntegrationTests(TestCase):
         resp_cart = self.client.get(reverse("carrito"))
         self.assertEqual(resp_cart.status_code, 200)
         self.assertContains(resp_cart, "GOcuotas")
-        self.assertContains(resp_cart, "Hasta 3 cuotas sin interés con débito")
+        self.assertContains(resp_cart, "Hasta 3 cuotas con débito")
         self.assertContains(resp_cart, 'value="gocuotas"')
-        self.assertEqual(resp_cart.context["cuota_gocuotas"], Decimal("6667"))
+        self.assertEqual(resp_cart.context["cuota_gocuotas"], Decimal("7333"))
 
         # 2. Verificar retorno fallido (url_failure) restaura productos al carrito
         pedido_fallido = Pedido.objects.create(
