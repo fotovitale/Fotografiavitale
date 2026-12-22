@@ -687,7 +687,19 @@ class MiCorreoService:
         Envía `customerId`, `extOrderId`, `orderNumber`, `recipient` y `shipping`
         con `productType: "CP"`, `deliveryType`, `agency` (si es 'S'), `declaredValue`
         y medidas/peso enteros.
+        Bloquea pedidos no pagados y pedidos ya importados (idempotencia anti-duplicados).
         """
+        if getattr(pedido, "envio_importado_micorreo", False) or getattr(pedido, "tracking_number", None):
+            raise MiCorreoValidationError(
+                f"El pedido #{getattr(pedido, 'id', '')} ya fue importado previamente a MiCorreo."
+            )
+
+        estado_pedido = str(getattr(pedido, "estado", "") or "").strip().lower()
+        if estado_pedido and estado_pedido not in ("pagado", "entregado"):
+            raise MiCorreoValidationError(
+                f"No se puede importar el pedido #{getattr(pedido, 'id', '')} porque su estado es '{estado_pedido}' (debe estar Pagado)."
+            )
+
         tipo_entrega = (
             str(getattr(pedido, "tipo_entrega", "") or getattr(pedido, "envio_modalidad", "") or "D")
             .strip()

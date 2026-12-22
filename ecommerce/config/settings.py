@@ -248,6 +248,15 @@ CORREO_ARG_CONTRASEÑA = os.getenv("CORREO_ARG_CONTRASEÑA", MICORREO_PASSWORD)
 
 
 # ---------------------------------------------------------------------------
+# Datos Bancarios (Transferencia Bancaria)
+# ---------------------------------------------------------------------------
+BANCO_TITULAR = os.getenv("BANCO_TITULAR", "Fotografía Vitale").strip()
+BANCO_ALIAS = os.getenv("BANCO_ALIAS", "FOTOGRAFIA.VITALE").strip()
+BANCO_CBU = os.getenv("BANCO_CBU", "Consultar por WhatsApp").strip()
+BANCO_NOMBRE = os.getenv("BANCO_NOMBRE", "Cuenta Bancaria / Mercado Pago").strip()
+
+
+# ---------------------------------------------------------------------------
 # Autenticación de Usuarios
 # ---------------------------------------------------------------------------
 LOGIN_URL = "login"

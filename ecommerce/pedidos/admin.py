@@ -6,6 +6,7 @@ y transforma la sección de Pagos en un historial transparente de transacciones
 aprobadas (sincronizando automáticamente pedidos pagados para evitar pantallas vacías).
 """
 from django.contrib import admin, messages
+from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
@@ -290,14 +291,23 @@ class PedidoAdmin(admin.ModelAdmin):
         # Si un pedido se marca como PAGADO o ENTREGADO y aún no tiene transacción en Pago,
         # sincronizar automáticamente su registro en el historial de transacciones aprobadas.
         if obj.estado in (Pedido.Estado.PAGADO, Pedido.Estado.ENTREGADO) and not obj.pagos.exists():
+            if obj.metodo_pago == Pedido.MetodoPago.TRANSFERENCIA:
+                prefijo_id = f"TRANSF-PEDIDO-{obj.id}"
+                medio_str = "Transferencia bancaria / Efectivo"
+            elif obj.metodo_pago == Pedido.MetodoPago.GOCUOTAS:
+                prefijo_id = f"GOCUOTAS-PEDIDO-{obj.id}"
+                medio_str = "GOcuotas"
+            else:
+                prefijo_id = f"MP-PEDIDO-{obj.id}"
+                medio_str = "Mercado Pago Checkout Pro"
             Pago.objects.get_or_create(
-                mp_payment_id=f"MP-PEDIDO-{obj.id}",
+                mp_payment_id=prefijo_id,
                 defaults={
                     "pedido": obj,
                     "estado_mp": Pago.EstadoMP.APPROVED,
                     "estado_detalle": "accredited",
                     "monto": obj.total,
-                    "metodo_pago": "Mercado Pago Checkout Pro",
+                    "metodo_pago": medio_str,
                 },
             )
 
@@ -318,11 +328,11 @@ class PedidoAdmin(admin.ModelAdmin):
                 )
                 continue
 
-            if pedido.envio_importado_micorreo:
+            if pedido.envio_importado_micorreo or pedido.tracking_number:
                 omitidos += 1
                 self.message_user(
                     request,
-                    f"Pedido #{pedido.id}: ya fue importado previamente a MiCorreo.",
+                    f"Pedido #{pedido.id}: ya fue importado previamente a MiCorreo (bloqueado para evitar duplicados).",
                     messages.WARNING,
                 )
                 continue
@@ -335,7 +345,7 @@ class PedidoAdmin(admin.ModelAdmin):
                 omitidos += 1
                 self.message_user(
                     request,
-                    f"Pedido #{pedido.id}: omitido porque aún no figura como pagado.",
+                    f"Pedido #{pedido.id}: omitido porque aún no figura como Pagado (estado actual: {pedido.get_estado_display()}).",
                     messages.WARNING,
                 )
                 continue
@@ -349,6 +359,7 @@ class PedidoAdmin(admin.ModelAdmin):
                 )
                 continue
 
+            ahora_str = timezone.localtime(timezone.now()).strftime("%d/%m/%Y %H:%M")
             try:
                 respuesta = servicio.importar_envio(pedido)
                 tracking = (
@@ -357,23 +368,23 @@ class PedidoAdmin(admin.ModelAdmin):
                     or pedido.tracking_number
                 )
                 pedido.envio_importado_micorreo = True
-                campos_update = ["envio_importado_micorreo", "actualizado"]
+                nota_ok = f"[MiCorreo OK {ahora_str}] Envío importado correctamente" + (f" (Tracking: {tracking})" if tracking else "")
+                pedido.notas = f"{pedido.notas}\n{nota_ok}".strip() if pedido.notas else nota_ok
+                campos_update = ["envio_importado_micorreo", "notas", "actualizado"]
                 if tracking:
                     pedido.tracking_number = str(tracking)
                     pedido.codigo_seguimiento = str(tracking)
                     campos_update.extend(["tracking_number", "codigo_seguimiento"])
                 pedido.save(update_fields=campos_update)
                 importados += 1
-            except MiCorreoError as exc:
+            except (MiCorreoError, Exception) as exc:
+                detalle_err = f"[Error MiCorreo {ahora_str}] {exc} (podés corregir los datos y reintentar la importación)"
+                pedido.notas = f"{pedido.notas}\n{detalle_err}".strip() if pedido.notas else detalle_err
+                pedido.envio_importado_micorreo = False
+                pedido.save(update_fields=["notas", "envio_importado_micorreo", "actualizado"])
                 self.message_user(
                     request,
-                    f"Pedido #{pedido.id}: error al importar a MiCorreo — {exc}",
-                    messages.ERROR,
-                )
-            except Exception as exc:
-                self.message_user(
-                    request,
-                    f"Pedido #{pedido.id}: error inesperado — {exc}",
+                    f"Pedido #{pedido.id}: error al importar a MiCorreo — {exc}. El detalle quedó guardado en Notas para reintentar.",
                     messages.ERROR,
                 )
 

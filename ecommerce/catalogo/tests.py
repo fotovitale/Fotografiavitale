@@ -1908,6 +1908,221 @@ class DoblePrecioTests(TestCase):
         self.assertEqual(pedido.total, Decimal("19500"))
 
 
+class TransferenciaYMiCorreoFlowTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.cat = Categoria.objects.get(slug="tecnologia")
+        cls.prod = Producto.objects.create(
+            nombre="Trípode Transferencia Test",
+            categoria=cls.cat,
+            precio=Decimal("10000.00"),
+            stock=5,
+            activo=True,
+        )
+        cls.staff = User.objects.create_superuser(
+            username="admin_transf_test",
+            email="admin_transf@vitale.com",
+            password="Password123!",
+        )
+
+    def _cargar_carrito(self, cantidad=2):
+        session = self.client.session
+        session["carrito"] = {str(self.prod.id): cantidad}
+        session.save()
+
+    @patch("services.micorreo.MiCorreoService.importar_envio")
+    def test_transferencia_domicilio_validacion_estricta_y_no_importa_micorreo(self, mock_import):
+        from pedidos.models import Pedido
+
+        # 1. Falta código postal -> 400
+        self._cargar_carrito(1)
+        resp_bad = self.client.post(
+            reverse("checkout"),
+            {
+                "nombre": "Sofía",
+                "apellido": "López",
+                "email": "sofia@test.com",
+                "telefono": "2614445566",
+                "calle": "9 de Julio",
+                "numero": "73",
+                "localidad": "San Martín",
+                "codigo_postal": "",
+                "provincia_codigo": "M",
+                "envio_nombre": "Correo Argentino Clásico",
+                "envio_modalidad": "D",
+                "tipo_entrega": "D",
+                "costo_envio": "5754",
+                "metodo_pago": "transferencia",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp_bad.status_code, 400)
+        self.assertIn("código postal", resp_bad.json()["message"].lower())
+
+        # 2. Datos completos -> 200, PENDIENTE, sin recargo al envío, NO importa a MiCorreo
+        self._cargar_carrito(2)  # 2 x $10.000 = $20.000
+        resp_ok = self.client.post(
+            reverse("checkout"),
+            {
+                "nombre": "Sofía",
+                "apellido": "López",
+                "email": "sofia@test.com",
+                "telefono": "2614445566",
+                "calle": "9 de Julio",
+                "numero": "73",
+                "localidad": "San Martín",
+                "codigo_postal": "5570",
+                "provincia_codigo": "M",
+                "envio_nombre": "Correo Argentino Clásico",
+                "envio_modalidad": "D",
+                "tipo_entrega": "D",
+                "costo_envio": "5754",
+                "metodo_pago": "transferencia",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp_ok.status_code, 200)
+        pedido = Pedido.objects.get(pk=resp_ok.json()["pedido_id"])
+        self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
+        self.assertEqual(pedido.subtotal, Decimal("20000"))
+        self.assertEqual(pedido.costo_envio, Decimal("5754"))
+        self.assertEqual(pedido.total, Decimal("25754"))
+        self.assertFalse(pedido.envio_importado_micorreo)
+        mock_import.assert_not_called()
+
+        # 3. Pantalla de confirmación muestra datos bancarios, aviso 24h y WhatsApp prearmado
+        resp_conf = self.client.get(resp_ok.json()["checkout_url"])
+        self.assertEqual(resp_conf.status_code, 200)
+        self.assertContains(resp_conf, f"Pedido #{pedido.id}")
+        self.assertContains(resp_conf, "Copiar Alias")
+        self.assertContains(resp_conf, "Copiar CBU")
+        self.assertContains(resp_conf, "reserva por 24 hs")
+        self.assertContains(resp_conf, "Enviar comprobante por WhatsApp")
+        self.assertContains(resp_conf, "25754")
+
+    def test_transferencia_sucursal_exige_provincia_y_sucursal(self):
+        from pedidos.models import Pedido
+
+        # Sin sucursal -> 400
+        self._cargar_carrito(1)
+        resp_sin_suc = self.client.post(
+            reverse("checkout"),
+            {
+                "nombre": "Diego",
+                "apellido": "Pérez",
+                "email": "diego@test.com",
+                "telefono": "2617778899",
+                "provincia_codigo": "M",
+                "sucursal_codigo": "",
+                "envio_nombre": "Correo Argentino Clásico",
+                "envio_modalidad": "S",
+                "tipo_entrega": "S",
+                "costo_envio": "5754",
+                "metodo_pago": "transferencia",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp_sin_suc.status_code, 400)
+
+        # Con provincia + sucursal -> 200
+        self._cargar_carrito(1)
+        resp_ok = self.client.post(
+            reverse("checkout"),
+            {
+                "nombre": "Diego",
+                "apellido": "Pérez",
+                "email": "diego@test.com",
+                "telefono": "2617778899",
+                "provincia_codigo": "M",
+                "sucursal_codigo": "M0000",
+                "envio_nombre": "Correo Argentino Clásico",
+                "envio_modalidad": "S",
+                "tipo_entrega": "S",
+                "costo_envio": "5754",
+                "metodo_pago": "transferencia",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp_ok.status_code, 200)
+        pedido = Pedido.objects.get(pk=resp_ok.json()["pedido_id"])
+        self.assertEqual(pedido.tipo_entrega, Pedido.TipoEntrega.SUCURSAL)
+        self.assertEqual(pedido.sucursal_codigo, "M0000")
+        self.assertEqual(pedido.provincia_codigo, "M")
+        self.assertEqual(pedido.estado, Pedido.Estado.PENDIENTE)
+
+    def test_admin_importar_micorreo_bloquea_pendiente_idempotente_y_tolera_errores(self):
+        from django.contrib.admin.sites import AdminSite
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.test import RequestFactory
+        from pedidos.admin import PedidoAdmin
+        from pedidos.models import ItemPedido, Pedido
+        from services.micorreo import MiCorreoAPIError
+
+        pedido = Pedido.objects.create(
+            nombre="Martín",
+            apellido="Sosa",
+            email="martin@test.com",
+            telefono="2612223344",
+            calle="Belgrano",
+            numero="120",
+            localidad="Mendoza",
+            provincia_codigo="M",
+            codigo_postal="5500",
+            metodo_pago=Pedido.MetodoPago.TRANSFERENCIA,
+            metodo_envio=Pedido.MetodoEnvio.CORREO_ARGENTINO,
+            tipo_entrega=Pedido.TipoEntrega.DOMICILIO,
+            subtotal=Decimal("10000"),
+            costo_envio=Decimal("5754"),
+            total=Decimal("15754"),
+            estado=Pedido.Estado.PENDIENTE,
+        )
+        ItemPedido.objects.create(
+            pedido=pedido, producto=self.prod, nombre_producto=self.prod.nombre, precio_unitario=Decimal("10000"), cantidad=1
+        )
+
+        admin_inst = PedidoAdmin(Pedido, AdminSite())
+        rf = RequestFactory()
+
+        def _make_req():
+            req = rf.post("/admin/pedidos/pedido/")
+            req.user = self.staff
+            setattr(req, "session", "session")
+            setattr(req, "_messages", FallbackStorage(req))
+            return req
+
+        qs = Pedido.objects.filter(pk=pedido.pk)
+
+        # 1. Pedido PENDIENTE -> bloqueado, no llama a la API
+        with patch("services.micorreo.MiCorreoService.importar_envio") as mock_imp:
+            admin_inst.importar_envio_micorreo(_make_req(), qs)
+            mock_imp.assert_not_called()
+            pedido.refresh_from_db()
+            self.assertFalse(pedido.envio_importado_micorreo)
+
+        # 2. Marcar PAGADO y simular timeout/error de API -> NO lanza 500, guarda detalle en notas y permite reintentar
+        pedido.estado = Pedido.Estado.PAGADO
+        pedido.save(update_fields=["estado"])
+        with patch("services.micorreo.MiCorreoService.importar_envio", side_effect=MiCorreoAPIError("Timeout MiCorreo")):
+            admin_inst.importar_envio_micorreo(_make_req(), qs)
+            pedido.refresh_from_db()
+            self.assertFalse(pedido.envio_importado_micorreo)
+            self.assertIn("Error MiCorreo", pedido.notas)
+            self.assertIn("Timeout MiCorreo", pedido.notas)
+
+        # 3. Reintento exitoso -> marca importado y guarda tracking
+        with patch("services.micorreo.MiCorreoService.importar_envio", return_value={"trackingNumber": "CA999888AR"}) as mock_ok:
+            admin_inst.importar_envio_micorreo(_make_req(), qs)
+            mock_ok.assert_called_once()
+            pedido.refresh_from_db()
+            self.assertTrue(pedido.envio_importado_micorreo)
+            self.assertEqual(pedido.tracking_number, "CA999888AR")
+
+        # 4. Segundo intento sobre pedido ya importado -> idempotente (bloqueado, NO vuelve a llamar a la API)
+        with patch("services.micorreo.MiCorreoService.importar_envio") as mock_dup:
+            admin_inst.importar_envio_micorreo(_make_req(), qs)
+            mock_dup.assert_not_called()
+
+
 
 
 

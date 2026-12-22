@@ -708,6 +708,132 @@
             color: #ccc;
             text-decoration: none;
         }
+
+        /* TARJETA DE DATOS BANCARIOS PARA TRANSFERENCIA */
+        .transfer-card {
+            background: #f0f9ff;
+            border: 2px solid #bae6fd;
+            border-radius: 14px;
+            padding: 22px;
+            margin-bottom: 24px;
+        }
+        .transfer-card-title {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: #0369a1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .transfer-total-box {
+            background: #ffffff;
+            border: 1px solid #bae6fd;
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-bottom: 14px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+        .transfer-total-amount {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #0f766e;
+        }
+        .transfer-breakdown {
+            font-size: 0.82rem;
+            color: #475569;
+        }
+        .bank-rows {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+        .bank-row {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 10px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .bank-row-label {
+            font-size: 0.76rem;
+            color: #64748b;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            display: block;
+        }
+        .bank-row-val {
+            font-size: 0.96rem;
+            font-weight: 700;
+            color: var(--dark);
+            word-break: break-all;
+        }
+        .btn-copy-bank {
+            background: #0284c7;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            padding: 7px 12px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: background 0.2s ease;
+            flex-shrink: 0;
+        }
+        .btn-copy-bank:hover {
+            background: #0369a1;
+        }
+        .btn-copy-bank.copiado {
+            background: #15803d;
+        }
+        .reserve-24h-alert {
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #92400e;
+            border-radius: 10px;
+            padding: 11px 14px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin-bottom: 16px;
+            line-height: 1.4;
+        }
+        .btn-wsp-comprobante {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            padding: 14px 18px;
+            background: var(--whatsapp);
+            color: #ffffff;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 700;
+            text-decoration: none;
+            box-shadow: 0 5px 15px rgba(37, 211, 102, 0.3);
+            transition: background 0.2s ease, transform 0.15s ease;
+        }
+        .btn-wsp-comprobante:hover {
+            background: #20ba5a;
+            transform: translateY(-1px);
+            color: #ffffff;
+        }
     </style>
 </head>
 <body>
@@ -748,18 +874,80 @@
             </div>
 
             <div class="success-body">
-                <!-- BANNER DE ÉXITO DESTACADO -->
-                <div class="alert-success-banner" role="alert">
-                    <div class="banner-icon-circle">
-                        <i class="fa-solid fa-circle-check"></i>
+                <!-- BANNER DE ÉXITO O INSTRUCCIONES DE TRANSFERENCIA -->
+                {% if pago_pendiente_confirmacion and medio_pago_codigo == 'transferencia' and pedido %}
+                    <div class="transfer-card" id="transferencia-instrucciones">
+                        <div class="transfer-card-title">
+                            <i class="fa-solid fa-building-columns"></i>
+                            <span>Datos para Transferencia Bancaria — Pedido #{{ pedido.id }}</span>
+                        </div>
+
+                        <div class="transfer-total-box">
+                            <div>
+                                <span class="bank-row-label">Total exacto a transferir</span>
+                                <div class="transfer-total-amount">${{ pedido.total|floatformat:0 }} ARS</div>
+                            </div>
+                            <div class="transfer-breakdown">
+                                Productos: <strong>${{ pedido.subtotal|floatformat:0 }}</strong>
+                                &nbsp;+&nbsp;
+                                Envío: <strong>${{ pedido.costo_envio|floatformat:0 }}</strong>
+                            </div>
+                        </div>
+
+                        <div class="bank-rows">
+                            <div class="bank-row">
+                                <div>
+                                    <span class="bank-row-label">Titular ({{ banco_nombre|default:"Cuenta Bancaria" }})</span>
+                                    <span class="bank-row-val">{{ banco_titular|default:"Fotografía Vitale" }}</span>
+                                </div>
+                            </div>
+                            <div class="bank-row">
+                                <div>
+                                    <span class="bank-row-label">Alias</span>
+                                    <span class="bank-row-val" id="dato-banco-alias">{{ banco_alias|default:"FOTOGRAFIA.VITALE" }}</span>
+                                </div>
+                                <button type="button" class="btn-copy-bank" onclick="copiarDatoBancario('{{ banco_alias|default:'FOTOGRAFIA.VITALE'|escapejs }}', this)">
+                                    <i class="fa-regular fa-copy"></i> <span>Copiar Alias</span>
+                                </button>
+                            </div>
+                            <div class="bank-row">
+                                <div>
+                                    <span class="bank-row-label">CBU / CVU</span>
+                                    <span class="bank-row-val" id="dato-banco-cbu">{{ banco_cbu|default:"Consultar por WhatsApp" }}</span>
+                                </div>
+                                <button type="button" class="btn-copy-bank" onclick="copiarDatoBancario('{{ banco_cbu|default:'Consultar por WhatsApp'|escapejs }}', this)">
+                                    <i class="fa-regular fa-copy"></i> <span>Copiar CBU</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="reserve-24h-alert" role="alert">
+                            <i class="fa-regular fa-clock" style="margin-top: 2px; flex-shrink: 0;"></i>
+                            <span>Tu pedido se reserva por 24 hs. Si no recibimos el comprobante en ese plazo, se cancela automáticamente.</span>
+                        </div>
+
+                        <a href="https://wa.me/{{ numero_wsp }}?text={{ wsp_comprobante_texto|urlencode }}"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="btn-wsp-comprobante"
+                           id="btn-enviar-comprobante-wsp">
+                            <i class="fa-brands fa-whatsapp" style="font-size: 1.3rem;"></i>
+                            <span>Enviar comprobante por WhatsApp</span>
+                        </a>
                     </div>
-                    <div class="banner-text-col">
-                        <h3 class="banner-title">¡Tu pago fue exitoso y tus datos se cargaron correctamente!</h3>
-                        <p class="banner-subtitle">
-                            Tu compra quedó confirmada y registrada en nuestro sistema. El stock ha sido reservado y los datos de contacto y entrega fueron guardados con éxito.
-                        </p>
+                {% else %}
+                    <div class="alert-success-banner" role="alert">
+                        <div class="banner-icon-circle">
+                            <i class="fa-solid fa-circle-check"></i>
+                        </div>
+                        <div class="banner-text-col">
+                            <h3 class="banner-title">¡Tu pago fue exitoso y tus datos se cargaron correctamente!</h3>
+                            <p class="banner-subtitle">
+                                Tu compra quedó confirmada y registrada en nuestro sistema. El stock ha sido reservado y los datos de contacto y entrega fueron guardados con éxito.
+                            </p>
+                        </div>
                     </div>
-                </div>
+                {% endif %}
 
                 <!-- BANNER DESTACADO SI REQUIERE FOTOS -->
                 {% if pedido and pedido.necesita_fotos or pedido and pedido.requiere_fotos %}
@@ -830,6 +1018,9 @@
                                     Envío a Domicilio ({{ pedido.envio_nombre|default:"Envíopack" }})
                                 {% endif %}
                             </p>
+                            {% if pedido.sucursal_codigo %}
+                                <p><strong>Sucursal Correo Argentino:</strong> {{ pedido.sucursal_codigo }}{% if pedido.provincia_codigo %} (Prov. {{ pedido.provincia_codigo }}){% endif %}</p>
+                            {% endif %}
                             {% if pedido.calle %}
                                 <p><strong>Dirección:</strong> {{ pedido.calle }} {{ pedido.numero }}{% if pedido.piso_depto %}, {{ pedido.piso_depto }}{% endif %}, {{ pedido.localidad }} (CP {{ pedido.codigo_postal }})</p>
                             {% endif %}
@@ -883,7 +1074,7 @@
                             <span>${{ pedido.costo_envio|floatformat:0 }}</span>
                         </div>
                         <div class="total-row destacado">
-                            <span>Total Abonado:</span>
+                            <span>{% if pago_pendiente_confirmacion %}Total a Transferir:{% else %}Total Abonado:{% endif %}</span>
                             <span>${{ pedido.total|floatformat:0 }} ARS</span>
                         </div>
                     </div>
@@ -962,6 +1153,35 @@
     <footer>
         <p>© 2026 Fotografía Vitale - San Martín, Mendoza. Todos los derechos reservados.</p>
     </footer>
+
+    <script>
+        function copiarDatoBancario(texto, btn) {
+            if (!texto) return;
+            const marcarCopiado = () => {
+                if (!btn) return;
+                const span = btn.querySelector('span');
+                const orig = span ? span.textContent : btn.textContent;
+                btn.classList.add('copiado');
+                if (span) span.textContent = '¡Copiado!';
+                setTimeout(() => {
+                    btn.classList.remove('copiado');
+                    if (span) span.textContent = orig;
+                }, 2000);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(texto).then(marcarCopiado).catch(() => {
+                    window.prompt('Copiá el dato:', texto);
+                });
+            } else {
+                const tmp = document.createElement('textarea');
+                tmp.value = texto;
+                document.body.appendChild(tmp);
+                tmp.select();
+                try { document.execCommand('copy'); marcarCopiado(); } catch (_) {}
+                document.body.removeChild(tmp);
+            }
+        }
+    </script>
 
 </body>
 </html>

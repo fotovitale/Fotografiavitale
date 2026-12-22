@@ -968,15 +968,21 @@ def checkout(request):
     if not telefono:
         errores.append("El teléfono es obligatorio.")
 
-    # Si el cliente seleccionó retiro en sucursal de Correo Argentino mediante tipo_entrega='S', exigir sucursal
-    if (
-        tipo_entrega_post == "S"
-        and metodo_envio == Pedido.MetodoEnvio.CORREO_ARGENTINO
-        and not sucursal_codigo
-    ):
-        errores.append("Seleccioná una sucursal de Correo Argentino para el retiro.")
+    # Si el cliente seleccionó retiro en sucursal de Correo Argentino, exigir provincia y sucursal
+    es_retiro_sucursal_correo = (
+        metodo_envio == Pedido.MetodoEnvio.CORREO_ARGENTINO
+        and (
+            tipo_entrega_post == "S"
+            or (tipo_entrega_final == Pedido.TipoEntrega.SUCURSAL and "correo argentino" in envio_nombre.lower())
+        )
+    )
+    if es_retiro_sucursal_correo:
+        if not provincia_codigo or provincia_codigo not in PROVINCIAS_MICORREO:
+            errores.append("Seleccioná una provincia válida para el retiro en sucursal.")
+        if not sucursal_codigo:
+            errores.append("Seleccioná una sucursal de Correo Argentino para el retiro.")
 
-    # La dirección solo es obligatoria si la modalidad es a domicilio ('D' o 'N')
+    # La dirección completa es obligatoria si la modalidad es a domicilio ('D' o 'N')
     es_a_domicilio = envio_modalidad.upper() in ("D", "N", "DOMICILIO") or "domicilio" in envio_modalidad.lower()
     if es_a_domicilio:
         if not calle:
@@ -985,6 +991,11 @@ def checkout(request):
             errores.append("El número es obligatorio para envíos a domicilio.")
         if not localidad:
             errores.append("La localidad es obligatoria para envíos a domicilio.")
+        cp_solo_digitos = "".join(ch for ch in codigo_postal if ch.isdigit())
+        if len(cp_solo_digitos) < 4:
+            errores.append("El código postal (mínimo 4 dígitos) es obligatorio para envíos a domicilio.")
+        if not provincia_codigo or provincia_codigo not in PROVINCIAS_MICORREO:
+            errores.append("La provincia es obligatoria para envíos a domicilio.")
 
     if errores:
         if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.GET.get("format") == "json":
@@ -1215,12 +1226,34 @@ def pago_exitoso(request):
     print(f"  > Pedido resultante: {pedido} (ID: {getattr(pedido, 'id', None)}, Estado actual: {getattr(pedido, 'estado', None)})")
 
     # Si es redirección interna por reserva con Transferencia / Efectivo en local,
-    # mantener el pedido en estado PENDIENTE de acreditación sin descontar stock automáticamente.
+    # mantener el pedido en estado PENDIENTE de acreditación sin descontar stock automáticamente
+    # ni importarlo a MiCorreo hasta que se acredite el pago.
     metodo_get = (request.GET.get("metodo") or "").strip().lower()
-    if metodo_get == "transferencia" and pedido and pedido.metodo_pago == Pedido.MetodoPago.TRANSFERENCIA:
+    if (
+        pedido
+        and pedido.metodo_pago == Pedido.MetodoPago.TRANSFERENCIA
+        and (metodo_get == "transferencia" or pedido.estado == Pedido.Estado.PENDIENTE)
+    ):
         request.session["carrito"] = {}
         request.session.modified = True
         pedido.verificar_requiere_fotos(guardar=True)
+
+        if pedido.metodo_envio == Pedido.MetodoEnvio.RETIRO_LOCAL or (pedido.envio_modalidad or "").upper() == "LOCAL":
+            modalidad_wsp = "Retiro por el local"
+        elif pedido.tipo_entrega == Pedido.TipoEntrega.SUCURSAL or (pedido.envio_modalidad or "").upper() == "S":
+            suc_txt = f" (Sucursal {pedido.sucursal_codigo})" if pedido.sucursal_codigo else ""
+            modalidad_wsp = f"Retiro en sucursal Correo Argentino{suc_txt}"
+        else:
+            modalidad_wsp = f"Envío a domicilio ({pedido.localidad}, CP {pedido.codigo_postal})"
+
+        total_fmt = f"${int(round(pedido.total)):,}".replace(",", ".")
+        wsp_comprobante_texto = (
+            f"Hola Fotografía Vitale! Envío el comprobante de transferencia de mi Pedido #{pedido.id}.\n"
+            f"Cliente: {pedido.nombre_completo}\n"
+            f"Total transferido: {total_fmt}\n"
+            f"Modalidad de entrega: {modalidad_wsp}"
+        )
+
         return render(
             request,
             "pago_exitoso.html",
@@ -1230,9 +1263,14 @@ def pago_exitoso(request):
                 "payment_id": "",
                 "status": "pending",
                 "medio_pago_codigo": "transferencia",
-                "medio_pago_nombre": "Transferencia / Efectivo en local",
+                "medio_pago_nombre": "Transferencia bancaria / Efectivo en local",
                 "pago_pendiente_confirmacion": True,
                 "numero_wsp": NUMERO_WSP,
+                "wsp_comprobante_texto": wsp_comprobante_texto,
+                "banco_titular": getattr(settings, "BANCO_TITULAR", "Fotografía Vitale"),
+                "banco_alias": getattr(settings, "BANCO_ALIAS", "FOTOGRAFIA.VITALE"),
+                "banco_cbu": getattr(settings, "BANCO_CBU", "Consultar por WhatsApp"),
+                "banco_nombre": getattr(settings, "BANCO_NOMBRE", "Cuenta Bancaria"),
                 "total_items_carrito": 0,
             },
         )
