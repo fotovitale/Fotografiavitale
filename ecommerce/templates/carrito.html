@@ -526,20 +526,27 @@
 
         .form-grid-2 {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
             gap: 14px;
         }
 
         .form-grid-3 {
             display: grid;
-            grid-template-columns: 2fr 1fr;
+            grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
             gap: 14px;
+        }
+
+        .form-grid-2 > *,
+        .form-grid-3 > * {
+            min-width: 0;
         }
 
         .form-group {
             display: flex;
             flex-direction: column;
             gap: 6px;
+            min-width: 0;
+            max-width: 100%;
         }
 
         .form-group label {
@@ -554,6 +561,10 @@
 
         .form-group input,
         .form-group select {
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
             padding: 12px 14px;
             border: 2px solid var(--card-border);
             border-radius: 10px;
@@ -562,6 +573,12 @@
             transition: border-color 0.2s, box-shadow 0.2s;
             font-family: inherit;
             background-color: #fff;
+        }
+
+        .form-group select {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .form-group input:focus,
@@ -985,7 +1002,7 @@
             .option-price { font-size: 1rem; }
 
             /* Formularios de contacto y entrega a 1 columna */
-            .form-grid-2, .form-grid-3 { grid-template-columns: 1fr !important; gap: 12px; }
+            .form-grid-2, .form-grid-3 { grid-template-columns: minmax(0, 1fr) !important; gap: 12px; }
             .form-group input, .form-group select { min-height: 48px; }
 
             /* Medios de pago */
@@ -1343,7 +1360,7 @@
                     </div>
 
                     <!-- Selector de Sucursal de Correo Argentino (visible cuando tipo_entrega == 'S') -->
-                    <div id="selector-sucursal-container" style="display: none; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 12px; padding: 16px; margin-bottom: 18px;">
+                    <div id="selector-sucursal-container" style="display: none; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 12px; padding: 16px; margin-bottom: 18px; max-width: 100%; box-sizing: border-box; overflow: hidden;">
                         <div style="font-size: 0.92rem; font-weight: 700; color: #0369a1; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;">
                             <i class="fa-solid fa-building-columns"></i>
                             <span>Elegí la Sucursal de Correo Argentino para retirar tu pedido</span>
