@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Categoria, Producto, SiteStatistics
@@ -1393,6 +1393,7 @@ class ImageGalleryAndReturnsPolicyTests(TestCase):
         self.assertNotIn(url_pendiente_msg, content)
 
 
+@override_settings(MICORREO_USER="", MICORREO_PASSWORD="")
 class CorreoArgentinoCheckoutTests(TestCase):
     @classmethod
     def setUpTestData(cls):
