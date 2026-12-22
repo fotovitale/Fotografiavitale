@@ -16,7 +16,6 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
-from catalogo.enviopack import obtener_cotizacion_enviopack
 from pedidos.models import ItemPedido, Pedido
 from pedidos.services.mercadopago import crear_preferencia_mp, credenciales_configuradas
 from services.gocuotas import GoCuotasError, GoCuotasService
@@ -185,22 +184,9 @@ def _construir_contexto_tienda_unificada(request):
     ]
 
     codigo_postal = request.POST.get("codigo_postal") or request.GET.get("codigo_postal")
-    opciones_envio = None
-
-    peso_envio = 1.0
-    alto_envio = 10.0
-    ancho_envio = 10.0
-    largo_envio = 10.0
-
     if codigo_postal:
         codigo_postal = str(codigo_postal).strip()
-        opciones_envio = obtener_cotizacion_enviopack(
-            codigo_postal=codigo_postal,
-            peso=peso_envio,
-            alto=alto_envio,
-            ancho=ancho_envio,
-            largo=largo_envio,
-        )
+    opciones_envio = None
 
     return {
         "categorias": categorias,
@@ -361,24 +347,6 @@ def carrito(request):
 
     if codigo_postal:
         codigo_postal = str(codigo_postal).strip()
-        opciones_envio = obtener_cotizacion_enviopack(
-            codigo_postal=codigo_postal,
-            peso=peso_total,
-            alto=alto_total,
-            ancho=ancho_total,
-            largo=largo_total,
-        )
-        if isinstance(opciones_envio, list):
-            for opc in opciones_envio:
-                if isinstance(opc, dict):
-                    val = opc.get("valor") or opc.get("costo") or opc.get("precio")
-                    if val is not None:
-                        try:
-                            num = float(val)
-                            opc["valor"] = num
-                            opc["costo"] = num
-                        except (ValueError, TypeError):
-                            pass
 
     # 4. Determinar costo de envío seleccionado
     costo_envio_param = request.POST.get("costo_envio") or request.GET.get("costo_envio")
@@ -529,192 +497,219 @@ def carrito(request):
     return render(request, "carrito.html", context)
 
 
+def _entero_seguro(valor, default, minimo=1):
+    """Convierte de forma segura un valor (peso/dimensión/cantidad) a entero >= minimo."""
+    if valor is None:
+        return default
+    try:
+        if isinstance(valor, bool):
+            return default
+        if isinstance(valor, int):
+            num = valor
+        else:
+            texto = str(valor).strip().replace(",", ".")
+            if not texto:
+                return default
+            num = int(float(texto))
+    except (ValueError, TypeError):
+        return default
+    return num if num >= minimo else default
+
+
 def api_cotizar_envio(request):
     """
     Endpoint AJAX (GET/POST) para cotizar envíos con MiCorreo (Correo Argentino).
     Construye la lista de paquetes reales del carrito (`quantity`, `weight`, `height`, `width`, `length`),
     invoca `MiCorreoService().cotizar()` con `deliveredType=None` para obtener tarifas a Domicilio (D)
-    y Sucursal (S) en un solo request, y mantiene un fallback limpio si faltan credenciales en `.env`.
+    y Sucursal (S) en un solo request, y devuelve siempre JSON válido (nunca HTML 500).
     """
-    codigo_postal = (
-        request.POST.get("codigo_postal")
-        or request.GET.get("codigo_postal")
-        or ""
-    ).strip()
-
-    if not codigo_postal and request.body:
-        try:
-            body_data = json.loads(request.body.decode("utf-8"))
-            if isinstance(body_data, dict):
-                codigo_postal = str(body_data.get("codigo_postal", "")).strip()
-        except Exception:
-            pass
-
-    if not codigo_postal:
-        return JsonResponse(
-            {"status": "error", "exito": False, "message": "Ingresá un código postal válido."},
-            status=400,
-        )
-
-    carrito_sesion = request.session.get("carrito", {})
-    if not isinstance(carrito_sesion, dict):
-        carrito_sesion = {}
-
-    subtotal_productos = Decimal("0")
-    items_micorreo = []
-    peso_total_gramos = 0
-    volumen_total_cm3 = 0
-
-    if carrito_sesion:
-        ids = [int(k) for k in carrito_sesion.keys() if str(k).isdigit()]
-        productos_map = {p.id: p for p in Producto.objects.filter(id__in=ids, activo=True)}
-
-        for str_id, cant in carrito_sesion.items():
-            elem_cant = (
-                cant
-                if isinstance(cant, int)
-                else (cant.get("cantidad", 1) if isinstance(cant, dict) else 1)
-            )
-            cantidad_int = max(1, int(elem_cant))
-            if str(str_id).isdigit():
-                prod = productos_map.get(int(str_id))
-                if prod:
-                    if prod.precio_final:
-                        subtotal_productos += prod.precio_final * Decimal(cantidad_int)
-                    peso_g = int(prod.peso_gramos or 500)
-                    alto_cm = int(prod.alto_cm or 15)
-                    ancho_cm = int(prod.ancho_cm or 15)
-                    largo_cm = int(prod.largo_cm or 15)
-                    items_micorreo.append(
-                        {
-                            "quantity": cantidad_int,
-                            "weight": peso_g,
-                            "height": alto_cm,
-                            "width": ancho_cm,
-                            "length": largo_cm,
-                        }
-                    )
-                    peso_total_gramos += peso_g * cantidad_int
-                    volumen_total_cm3 += (alto_cm * ancho_cm * largo_cm) * cantidad_int
-
-    if not items_micorreo:
-        items_micorreo = [
-            {
-                "quantity": 1,
-                "weight": 500,
-                "height": 15,
-                "width": 15,
-                "length": 15,
-            }
-        ]
-        peso_total_gramos = 500
-        volumen_total_cm3 = 15 * 15 * 15
-
-    servicio = MiCorreoService()
     try:
-        resultado = servicio.cotizar(cp_destino=codigo_postal, items=items_micorreo)
-    except MiCorreoValidationError as exc:
-        return JsonResponse(
-            {"status": "error", "exito": False, "message": str(exc)},
-            status=400,
-        )
-    except MiCorreoError as exc:
-        return JsonResponse(
-            {
-                "status": "error",
-                "exito": False,
-                "message": f"No se pudo cotizar el envío con Correo Argentino: {exc}",
-            },
-            status=502,
-        )
+        codigo_postal = (
+            request.POST.get("codigo_postal")
+            or request.GET.get("codigo_postal")
+            or ""
+        ).strip()
 
-    rates_raw = resultado.get("rates") or []
-    if not rates_raw:
-        return JsonResponse(
-            {
-                "status": "error",
-                "exito": False,
-                "message": "No hay tarifas disponibles en Correo Argentino para ese código postal.",
-            },
-            status=400,
-        )
+        if not codigo_postal and request.body:
+            try:
+                body_data = json.loads(request.body.decode("utf-8"))
+                if isinstance(body_data, dict):
+                    codigo_postal = str(body_data.get("codigo_postal", "")).strip()
+            except Exception:
+                pass
 
-    rates_formateadas = []
-    tarifa_domicilio = None
-    tarifa_sucursal = None
+        if not codigo_postal:
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "status": "error",
+                    "exito": False,
+                    "error": "Ingresá un código postal válido.",
+                    "message": "Ingresá un código postal válido.",
+                },
+                status=400,
+            )
 
-    for r in rates_raw:
-        dtype = str(r.get("deliveredType") or "D").strip().upper()
-        precio = Decimal(str(r.get("price", 0))).quantize(Decimal("0.01"))
-        d_min = str(r.get("deliveryTimeMin") or "").strip()
-        d_max = str(r.get("deliveryTimeMax") or "").strip()
-        if d_min and d_max:
-            demora_txt = f"{d_min} a {d_max} días hábiles"
-        elif d_max:
-            demora_txt = f"Hasta {d_max} días hábiles"
-        else:
-            demora_txt = "3 a 6 días hábiles"
+        carrito_sesion = request.session.get("carrito", {})
+        if not isinstance(carrito_sesion, dict):
+            carrito_sesion = {}
 
-        etiqueta_def = (
-            "Correo Argentino a Sucursal" if dtype == "S" else "Correo Argentino a Domicilio"
-        )
-        nombre_srv = r.get("productName") or etiqueta_def
-        item_rate = {
-            "deliveredType": dtype,
-            "modalidad": dtype,
-            "productType": r.get("productType") or "CP",
-            "productName": nombre_srv,
-            "price": float(precio),
-            "costo": float(precio),
-            "deliveryTimeMin": d_min,
-            "deliveryTimeMax": d_max,
-            "demora_estimada": demora_txt,
+        subtotal_productos = Decimal("0")
+        items_micorreo = []
+        peso_total_gramos = 0
+        volumen_total_cm3 = 0
+
+        if carrito_sesion:
+            ids = [int(k) for k in carrito_sesion.keys() if str(k).isdigit()]
+            productos_map = {p.id: p for p in Producto.objects.filter(id__in=ids, activo=True)}
+
+            for str_id, cant in carrito_sesion.items():
+                elem_cant = (
+                    cant
+                    if isinstance(cant, int)
+                    else (cant.get("cantidad", 1) if isinstance(cant, dict) else 1)
+                )
+                cantidad_int = _entero_seguro(elem_cant, 1, minimo=1)
+                if str(str_id).isdigit():
+                    prod = productos_map.get(int(str_id))
+                    if prod:
+                        if prod.precio_final:
+                            subtotal_productos += prod.precio_final * Decimal(cantidad_int)
+                        peso_g = _entero_seguro(prod.peso_gramos, 500, minimo=1)
+                        alto_cm = _entero_seguro(prod.alto_cm, 15, minimo=1)
+                        ancho_cm = _entero_seguro(prod.ancho_cm, 15, minimo=1)
+                        largo_cm = _entero_seguro(prod.largo_cm, 15, minimo=1)
+                        items_micorreo.append(
+                            {
+                                "quantity": cantidad_int,
+                                "weight": peso_g,
+                                "height": alto_cm,
+                                "width": ancho_cm,
+                                "length": largo_cm,
+                            }
+                        )
+                        peso_total_gramos += peso_g * cantidad_int
+                        volumen_total_cm3 += (alto_cm * ancho_cm * largo_cm) * cantidad_int
+
+        if not items_micorreo:
+            items_micorreo = [
+                {
+                    "quantity": 1,
+                    "weight": 500,
+                    "height": 15,
+                    "width": 15,
+                    "length": 15,
+                }
+            ]
+            peso_total_gramos = 500
+            volumen_total_cm3 = 15 * 15 * 15
+
+        servicio = MiCorreoService()
+        try:
+            resultado = servicio.cotizar(cp_destino=codigo_postal, items=items_micorreo)
+        except MiCorreoValidationError as exc:
+            return JsonResponse(
+                {"ok": False, "status": "error", "exito": False, "error": str(exc), "message": str(exc)},
+                status=400,
+            )
+        except MiCorreoError as exc:
+            msg_err = f"No se pudo cotizar el envío con Correo Argentino: {exc}"
+            return JsonResponse(
+                {"ok": False, "status": "error", "exito": False, "error": msg_err, "message": msg_err},
+                status=502,
+            )
+
+        rates_raw = resultado.get("rates") or []
+        if not rates_raw:
+            msg_sin = "No hay tarifas disponibles en Correo Argentino para ese código postal."
+            return JsonResponse(
+                {"ok": False, "status": "error", "exito": False, "error": msg_sin, "message": msg_sin},
+                status=400,
+            )
+
+        rates_formateadas = []
+        tarifa_domicilio = None
+        tarifa_sucursal = None
+
+        for r in rates_raw:
+            dtype = str(r.get("deliveredType") or "D").strip().upper()
+            precio = Decimal(str(r.get("price", 0))).quantize(Decimal("0.01"))
+            d_min = str(r.get("deliveryTimeMin") or "").strip()
+            d_max = str(r.get("deliveryTimeMax") or "").strip()
+            if d_min and d_max:
+                demora_txt = f"{d_min} a {d_max} días hábiles"
+            elif d_max:
+                demora_txt = f"Hasta {d_max} días hábiles"
+            else:
+                demora_txt = "3 a 6 días hábiles"
+
+            etiqueta_def = (
+                "Correo Argentino a Sucursal" if dtype == "S" else "Correo Argentino a Domicilio"
+            )
+            nombre_srv = r.get("productName") or etiqueta_def
+            item_rate = {
+                "deliveredType": dtype,
+                "modalidad": dtype,
+                "productType": r.get("productType") or "CP",
+                "productName": nombre_srv,
+                "price": float(precio),
+                "costo": float(precio),
+                "deliveryTimeMin": d_min,
+                "deliveryTimeMax": d_max,
+                "demora_estimada": demora_txt,
+            }
+            rates_formateadas.append(item_rate)
+            if dtype == "D" and tarifa_domicilio is None:
+                tarifa_domicilio = item_rate
+            elif dtype == "S" and tarifa_sucursal is None:
+                tarifa_sucursal = item_rate
+
+        principal = tarifa_domicilio or rates_formateadas[0]
+        costo_decimal = Decimal(str(principal["price"])).quantize(Decimal("0.01"))
+        servicio_nombre = principal["productName"]
+        demora = principal["demora_estimada"]
+        modalidad_principal = principal["deliveredType"]
+        total_final = subtotal_productos + costo_decimal
+        provincia_sugerida = inferir_provincia_por_cp(codigo_postal)
+
+        request.session["envio_seleccionado"] = {
+            "codigo_postal": codigo_postal,
+            "costo": str(costo_decimal),
+            "nombre": servicio_nombre,
+            "metodo_envio": "correo_argentino",
+            "modalidad": modalidad_principal,
         }
-        rates_formateadas.append(item_rate)
-        if dtype == "D" and tarifa_domicilio is None:
-            tarifa_domicilio = item_rate
-        elif dtype == "S" and tarifa_sucursal is None:
-            tarifa_sucursal = item_rate
+        request.session.modified = True
 
-    principal = tarifa_domicilio or rates_formateadas[0]
-    costo_decimal = Decimal(str(principal["price"])).quantize(Decimal("0.01"))
-    servicio_nombre = principal["productName"]
-    demora = principal["demora_estimada"]
-    modalidad_principal = principal["deliveredType"]
-    total_final = subtotal_productos + costo_decimal
-    provincia_sugerida = inferir_provincia_por_cp(codigo_postal)
-
-    request.session["envio_seleccionado"] = {
-        "codigo_postal": codigo_postal,
-        "costo": str(costo_decimal),
-        "nombre": servicio_nombre,
-        "metodo_envio": "correo_argentino",
-        "modalidad": modalidad_principal,
-    }
-    request.session.modified = True
-
-    return JsonResponse({
-        "status": "ok",
-        "exito": True,
-        "modo": resultado.get("modo", "test"),
-        "codigo_postal": codigo_postal,
-        "provincia_sugerida": provincia_sugerida,
-        "rates": rates_formateadas,
-        "tarifas": rates_formateadas,
-        "domicilio": tarifa_domicilio,
-        "sucursal": tarifa_sucursal,
-        "costo_envio": float(costo_decimal),
-        "costo": float(costo_decimal),
-        "subtotal": float(subtotal_productos),
-        "total": float(total_final),
-        "total_con_envio": float(total_final),
-        "servicio": servicio_nombre,
-        "demora_estimada": demora,
-        "metodo_envio": "correo_argentino",
-        "peso_total_gramos": peso_total_gramos,
-        "peso_total": round(peso_total_gramos / 1000.0, 3),
-        "volumen_total": float(volumen_total_cm3),
-    })
+        return JsonResponse({
+            "ok": True,
+            "status": "ok",
+            "exito": True,
+            "modo": resultado.get("modo", "test"),
+            "codigo_postal": codigo_postal,
+            "provincia_sugerida": provincia_sugerida,
+            "rates": rates_formateadas,
+            "tarifas": rates_formateadas,
+            "domicilio": tarifa_domicilio,
+            "sucursal": tarifa_sucursal,
+            "costo_envio": float(costo_decimal),
+            "costo": float(costo_decimal),
+            "subtotal": float(subtotal_productos),
+            "total": float(total_final),
+            "total_con_envio": float(total_final),
+            "servicio": servicio_nombre,
+            "demora_estimada": demora,
+            "metodo_envio": "correo_argentino",
+            "peso_total_gramos": peso_total_gramos,
+            "peso_total": round(peso_total_gramos / 1000.0, 3),
+            "volumen_total": float(volumen_total_cm3),
+        })
+    except Exception as exc:
+        msg_inesperado = f"Ocurrió un error inesperado al cotizar el envío: {exc}"
+        return JsonResponse(
+            {"ok": False, "status": "error", "exito": False, "error": msg_inesperado, "message": msg_inesperado},
+            status=500,
+        )
 
 
 def api_sucursales_correo(request):

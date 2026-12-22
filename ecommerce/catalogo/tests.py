@@ -273,78 +273,31 @@ class CarritoEnviopackTests(TestCase):
         self.assertEqual(resp.context["peso_total"], 1.0)
         self.assertEqual(resp.context["alto_total"], 10.0)
 
-    @patch("catalogo.views.obtener_cotizacion_enviopack")
-    def test_carrito_get_con_codigo_postal(self, mock_cotizar):
-        mock_cotizar.return_value = [
-            {"correo": {"nombre": "Andreani"}, "modalidad": "D", "horas_entrega": 48, "costo": 3500}
-        ]
+    def test_carrito_get_con_codigo_postal(self):
         resp = self.client.get(reverse("carrito"), {"codigo_postal": "5570"})
         self.assertEqual(resp.status_code, 200)
-        mock_cotizar.assert_called_once_with(
-            codigo_postal="5570",
-            peso=1.0,
-            alto=10.0,
-            ancho=10.0,
-            largo=10.0,
-        )
         self.assertEqual(resp.context["codigo_postal"], "5570")
-        self.assertEqual(len(resp.context["opciones_envio"]), 1)
-        self.assertContains(resp, "Andreani")
-        self.assertContains(resp, "Envío a Domicilio")
-        self.assertContains(resp, "Llega en 2 días hábiles")
-        self.assertContains(resp, "3500")
+        self.assertIsNone(resp.context["opciones_envio"])
 
-    @patch("catalogo.views.obtener_cotizacion_enviopack")
-    def test_carrito_post_con_codigo_postal(self, mock_cotizar):
-        mock_cotizar.return_value = [
-            {"correo": {"nombre": "Correo Argentino"}, "modalidad": "S", "horas_entrega": 72, "costo": 2900}
-        ]
+    def test_carrito_post_con_codigo_postal(self):
         resp = self.client.post(reverse("carrito"), {"codigo_postal": "1425"})
         self.assertEqual(resp.status_code, 200)
-        mock_cotizar.assert_called_once_with(
-            codigo_postal="1425",
-            peso=1.0,
-            alto=10.0,
-            ancho=10.0,
-            largo=10.0,
-        )
         self.assertEqual(resp.context["codigo_postal"], "1425")
-        self.assertEqual(len(resp.context["opciones_envio"]), 1)
-        self.assertContains(resp, "Correo Argentino")
-        self.assertContains(resp, "Retiro en Sucursal")
-        self.assertContains(resp, "Llega en 3 días hábiles")
+        self.assertIsNone(resp.context["opciones_envio"])
 
-    @patch("catalogo.views.obtener_cotizacion_enviopack")
-    def test_catalogo_get_con_codigo_postal(self, mock_cotizar):
-        mock_cotizar.return_value = [{"correo": "Andreani", "costo": 4000}]
+    def test_catalogo_get_con_codigo_postal(self):
         resp = self.client.get(reverse("catalogo"), {"codigo_postal": "5000"})
         self.assertEqual(resp.status_code, 200)
-        mock_cotizar.assert_called_once_with(
-            codigo_postal="5000",
-            peso=1.0,
-            alto=10.0,
-            ancho=10.0,
-            largo=10.0,
-        )
         self.assertEqual(resp.context["codigo_postal"], "5000")
-        self.assertEqual(resp.context["opciones_envio"], [{"correo": "Andreani", "costo": 4000}])
+        self.assertIsNone(resp.context["opciones_envio"])
 
-    @patch("catalogo.views.obtener_cotizacion_enviopack")
-    def test_carrito_con_productos_en_sesion(self, mock_cotizar):
-        mock_cotizar.return_value = [{"correo": "Andreani", "costo": 5000}]
+    def test_carrito_con_productos_en_sesion(self):
         session = self.client.session
         session["carrito"] = {"prod_1": 2, "prod_2": 3}
         session.save()
 
         resp = self.client.get(reverse("carrito"), {"codigo_postal": "5570"})
         self.assertEqual(resp.status_code, 200)
-        mock_cotizar.assert_called_once_with(
-            codigo_postal="5570",
-            peso=5.0,
-            alto=50.0,
-            ancho=10.0,
-            largo=10.0,
-        )
         self.assertEqual(resp.context["peso_total"], 5.0)
         self.assertEqual(resp.context["alto_total"], 50.0)
 
@@ -425,15 +378,9 @@ class CarritoEnviopackTests(TestCase):
             self.assertContains(resp, reverse("carrito"))
             self.assertContains(resp, "fa-cart-shopping")
 
-    @patch("catalogo.views.obtener_cotizacion_enviopack")
-    def test_carrito_renderiza_opciones_con_radios_y_data_price(self, mock_cotizar):
-        mock_cotizar.return_value = [
-            {"correo": {"nombre": "Andreani"}, "modalidad": "D", "horas_entrega": 48, "costo": 3500}
-        ]
+    def test_carrito_renderiza_opciones_con_radios_y_data_price(self):
         resp = self.client.get(reverse("carrito"), {"codigo_postal": "5570"})
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, 'class="shipping-radio"')
-        self.assertContains(resp, 'data-price="3500.0"')
         self.assertContains(resp, 'id="resumen-totales"')
         self.assertContains(resp, 'id="resumen-total-final"')
         self.assertContains(resp, 'id="resumen-envio-costo"')
@@ -1432,6 +1379,37 @@ class CorreoArgentinoCheckoutTests(TestCase):
         # Verifica que devuelve tarifas tanto para Domicilio (D) como Sucursal (S)
         modalidades = {r["deliveredType"] for r in data["rates"]}
         self.assertEqual(modalidades, {"D", "S"})
+
+    def test_api_cotizar_envio_tolera_peso_y_medidas_corruptas_y_errores_inesperados(self):
+        from django.db import connection
+
+        # Inyectar valores corruptos tipo string en SQLite
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"UPDATE {Producto._meta.db_table} SET peso_gramos = '500g', alto_cm = ' ', ancho_cm = 'abc', largo_cm = '' WHERE id = %s",
+                [self.prod.id],
+            )
+
+        session = self.client.session
+        session["carrito"] = {str(self.prod.id): 1}
+        session.save()
+
+        # Debe usar valores seguros por defecto (500g, 15x15x15) y devolver 200 JSON sin ValueError
+        resp = self.client.get(reverse("api_cotizar_envio"), {"codigo_postal": "5500"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["peso_total_gramos"], 500)
+        self.assertEqual(data["volumen_total"], 3375.0)
+
+        # Ante una excepción inesperada debe devolver JSON 500 con ok=False y nunca HTML
+        with patch("catalogo.views.MiCorreoService.cotizar", side_effect=RuntimeError("Fallo inesperado")):
+            resp_err = self.client.get(reverse("api_cotizar_envio"), {"codigo_postal": "5500"})
+            self.assertEqual(resp_err.status_code, 500)
+            self.assertEqual(resp_err["Content-Type"], "application/json")
+            err_data = resp_err.json()
+            self.assertFalse(err_data["ok"])
+            self.assertIn("Fallo inesperado", err_data["error"])
 
     def test_api_sucursales_correo_endpoint_y_validacion(self):
         # Sin provincia -> 400

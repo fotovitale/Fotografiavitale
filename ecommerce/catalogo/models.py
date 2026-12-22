@@ -213,7 +213,7 @@ class Producto(models.Model):
 
         def _parse_int_field(field_name, label):
             val = getattr(self, field_name)
-            if val is None or val == "":
+            if val is None or (isinstance(val, str) and val.strip() == ""):
                 return None
             if isinstance(val, bool) or not isinstance(val, int):
                 try:
