@@ -6,11 +6,13 @@ y transforma la sección de Pagos en un historial transparente de transacciones
 aprobadas (sincronizando automáticamente pedidos pagados para evitar pantallas vacías).
 """
 from django.contrib import admin, messages
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from services.micorreo import MiCorreoError, MiCorreoService
+from services.micorreo import MiCorreoError, MiCorreoService, importar_envio_micorreo_seguro
 from .models import EventoWebhookMP, ItemPedido, Pago, Pedido
 
 
@@ -129,6 +131,7 @@ class PedidoAdmin(admin.ModelAdmin):
         "mp_ultima_notificacion",
         "gocuotas_checkout_url",
         "resumen_pago_mercadopago",
+        "accion_importar_micorreo_btn",
         "creado",
         "actualizado",
     )
@@ -162,6 +165,7 @@ class PedidoAdmin(admin.ModelAdmin):
                     "sucursal_codigo",
                     "provincia_codigo",
                     "envio_importado_micorreo",
+                    "accion_importar_micorreo_btn",
                     "tracking_number",
                     "envio_nombre",
                     "envio_modalidad",
@@ -311,30 +315,54 @@ class PedidoAdmin(admin.ModelAdmin):
                 },
             )
 
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                "<int:pedido_id>/importar-micorreo/",
+                self.admin_site.admin_view(self.importar_micorreo_individual_view),
+                name="pedidos_pedido_importar_micorreo",
+            ),
+        ]
+        return custom + urls
+
+    def importar_micorreo_individual_view(self, request, pedido_id):
+        pedido = get_object_or_404(Pedido, pk=pedido_id)
+        ok, msg = importar_envio_micorreo_seguro(pedido.id, solo_si_credenciales=False)
+        self.message_user(request, msg, messages.SUCCESS if ok else messages.ERROR)
+        return redirect(reverse("admin:pedidos_pedido_change", args=[pedido.id]))
+
+    @admin.display(description="Acción MiCorreo")
+    def accion_importar_micorreo_btn(self, obj):
+        if not obj or not obj.pk:
+            return "-"
+        if obj.envio_importado_micorreo or obj.tracking_number:
+            return format_html(
+                '<span style="background:#00bc8c;color:#fff;padding:4px 10px;border-radius:8px;font-weight:bold;font-size:12px;">'
+                '✔ Ya importado{}</span>',
+                f" (Tracking: {obj.tracking_number})" if obj.tracking_number else "",
+            )
+        if obj.metodo_envio == Pedido.MetodoEnvio.RETIRO_LOCAL:
+            return mark_safe('<span style="color:#6c757d;font-size:12px;">Retiro en local (no requiere MiCorreo)</span>')
+        if obj.estado not in (Pedido.Estado.PAGADO, Pedido.Estado.ENTREGADO):
+            return mark_safe('<span style="color:#f39c12;font-size:12px;">Marcá el pedido como Pagado para habilitar la importación</span>')
+        url = reverse("admin:pedidos_pedido_importar_micorreo", args=[obj.pk])
+        return format_html(
+            '<a class="button" href="{}" style="background:#0284c7;color:#fff;padding:6px 12px;border-radius:6px;'
+            'font-weight:bold;text-decoration:none;">📦 Importar envío a MiCorreo ahora</a>',
+            url,
+        )
+
     @admin.action(description="Importar envío a MiCorreo")
     def importar_envio_micorreo(self, request, queryset):
-        servicio = MiCorreoService()
         importados = 0
         omitidos = 0
 
         for pedido in queryset.prefetch_related("items__producto", "pagos"):
-            if pedido.tiene_bloqueo_envio_mp:
+            if pedido.tiene_bloqueo_envio_mp or pedido.envio_importado_micorreo or pedido.tracking_number or pedido.metodo_envio == Pedido.MetodoEnvio.RETIRO_LOCAL:
+                ok, msg = importar_envio_micorreo_seguro(pedido.id, solo_si_credenciales=False)
                 omitidos += 1
-                self.message_user(
-                    request,
-                    f"Pedido #{pedido.id}: IMPORTACIÓN BLOQUEADA — el pedido registra una alerta activa de "
-                    f"'{pedido.get_alerta_mp_display()}' en Mercado Pago. Revisá la operación antes de despachar.",
-                    messages.WARNING,
-                )
-                continue
-
-            if pedido.envio_importado_micorreo or pedido.tracking_number:
-                omitidos += 1
-                self.message_user(
-                    request,
-                    f"Pedido #{pedido.id}: ya fue importado previamente a MiCorreo (bloqueado para evitar duplicados).",
-                    messages.WARNING,
-                )
+                self.message_user(request, msg, messages.WARNING)
                 continue
 
             tiene_pago_aprobado = (
@@ -350,43 +378,12 @@ class PedidoAdmin(admin.ModelAdmin):
                 )
                 continue
 
-            if pedido.metodo_envio == Pedido.MetodoEnvio.RETIRO_LOCAL:
-                omitidos += 1
-                self.message_user(
-                    request,
-                    f"Pedido #{pedido.id}: omitido porque su modalidad es Retiro en local.",
-                    messages.WARNING,
-                )
-                continue
-
-            ahora_str = timezone.localtime(timezone.now()).strftime("%d/%m/%Y %H:%M")
-            try:
-                respuesta = servicio.importar_envio(pedido)
-                tracking = (
-                    respuesta.get("trackingNumber")
-                    or respuesta.get("shippingId")
-                    or pedido.tracking_number
-                )
-                pedido.envio_importado_micorreo = True
-                nota_ok = f"[MiCorreo OK {ahora_str}] Envío importado correctamente" + (f" (Tracking: {tracking})" if tracking else "")
-                pedido.notas = f"{pedido.notas}\n{nota_ok}".strip() if pedido.notas else nota_ok
-                campos_update = ["envio_importado_micorreo", "notas", "actualizado"]
-                if tracking:
-                    pedido.tracking_number = str(tracking)
-                    pedido.codigo_seguimiento = str(tracking)
-                    campos_update.extend(["tracking_number", "codigo_seguimiento"])
-                pedido.save(update_fields=campos_update)
+            ok, msg = importar_envio_micorreo_seguro(pedido.id, solo_si_credenciales=False)
+            if ok:
                 importados += 1
-            except (MiCorreoError, Exception) as exc:
-                detalle_err = f"[Error MiCorreo {ahora_str}] {exc} (podés corregir los datos y reintentar la importación)"
-                pedido.notas = f"{pedido.notas}\n{detalle_err}".strip() if pedido.notas else detalle_err
-                pedido.envio_importado_micorreo = False
-                pedido.save(update_fields=["notas", "envio_importado_micorreo", "actualizado"])
-                self.message_user(
-                    request,
-                    f"Pedido #{pedido.id}: error al importar a MiCorreo — {exc}. El detalle quedó guardado en Notas para reintentar.",
-                    messages.ERROR,
-                )
+                self.message_user(request, msg, messages.SUCCESS)
+            else:
+                self.message_user(request, f"{msg} El detalle quedó guardado en Notas para reintentar.", messages.ERROR)
 
         if importados:
             self.message_user(

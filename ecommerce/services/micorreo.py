@@ -867,3 +867,110 @@ class MiCorreoService:
 
     # Alias semántico
     obtener_seguimiento = consultar_tracking
+
+
+def importar_envio_micorreo_seguro(
+    pedido_id: int,
+    *,
+    solo_si_credenciales: bool = False,
+) -> tuple[bool, str]:
+    """
+    Importa de forma segura, idempotente y tolerante a fallos un pedido pago
+    a la API de MiCorreo (`POST /shipping/import`).
+
+    Condiciones de seguridad:
+    - Solo importa pedidos con `metodo_envio == correo_argentino` y `tipo_entrega` en ('D', 'S').
+      Ignora pedidos de Retiro en local.
+    - Bloquea pedidos no pagados o con alertas de fraude/contracargo de Mercado Pago.
+    - Idempotente: si ya tiene `envio_importado_micorreo=True` o `tracking_number`, omite la llamada.
+    - Tolerante a fallos: jamás lanza excepciones; guarda el error con fecha/hora en `pedido.notas`
+      y deja `envio_importado_micorreo=False` para permitir reintentos.
+    """
+    from pedidos.models import Pago, Pedido
+
+    pedido = (
+        Pedido.objects.prefetch_related("items__producto", "pagos")
+        .filter(pk=pedido_id)
+        .first()
+    )
+    if pedido is None:
+        return False, f"Pedido #{pedido_id} no encontrado."
+
+    if pedido.tiene_bloqueo_envio_mp:
+        return (
+            False,
+            f"Pedido #{pedido.id}: IMPORTACIÓN BLOQUEADA — el pedido registra una alerta activa de "
+            f"'{pedido.get_alerta_mp_display()}' en Mercado Pago.",
+        )
+
+    if pedido.envio_importado_micorreo or pedido.tracking_number:
+        return (
+            False,
+            f"Pedido #{pedido.id}: ya fue importado previamente a MiCorreo (bloqueado para evitar duplicados).",
+        )
+
+    if (
+        pedido.metodo_envio != Pedido.MetodoEnvio.CORREO_ARGENTINO
+        or (pedido.envio_modalidad or "").strip().upper() in ("LOCAL", "L")
+        or (pedido.tipo_entrega or "").strip().upper() not in ("D", "S")
+    ):
+        return (
+            False,
+            f"Pedido #{pedido.id}: omitido porque su modalidad no requiere envío por Correo Argentino (Retiro en local).",
+        )
+
+    tiene_pago_aprobado = (
+        pedido.estado in (Pedido.Estado.PAGADO, Pedido.Estado.ENTREGADO)
+        or pedido.pagos.filter(estado_mp=Pago.EstadoMP.APPROVED).exists()
+    )
+    if not tiene_pago_aprobado:
+        return (
+            False,
+            f"Pedido #{pedido.id}: omitido porque aún no figura como Pagado (estado: {pedido.get_estado_display()}).",
+        )
+
+    servicio = MiCorreoService()
+    if solo_si_credenciales and not servicio.tiene_credenciales:
+        logger.info(
+            "[MiCorreo Auto] Pedido #%s omitido: credenciales MICORREO_USER/PASSWORD no configuradas.",
+            pedido.id,
+        )
+        return False, "Credenciales de MiCorreo no configuradas."
+
+    ahora_str = timezone.localtime(timezone.now()).strftime("%d/%m/%Y %H:%M")
+    try:
+        respuesta = servicio.importar_envio(pedido)
+        tracking = (
+            respuesta.get("trackingNumber")
+            or respuesta.get("shippingId")
+            or pedido.tracking_number
+        )
+        nota_ok = f"[MiCorreo OK {ahora_str}] Envío importado correctamente" + (
+            f" (Tracking: {tracking})" if tracking else ""
+        )
+        nuevas_notas = f"{pedido.notas}\n{nota_ok}".strip() if pedido.notas else nota_ok
+        update_kwargs = {
+            "envio_importado_micorreo": True,
+            "notas": nuevas_notas,
+            "actualizado": timezone.now(),
+        }
+        if tracking:
+            update_kwargs["tracking_number"] = str(tracking)
+            update_kwargs["codigo_seguimiento"] = str(tracking)
+        # Usar .update() para no disparar post_save recursivamente
+        Pedido.objects.filter(pk=pedido.pk).update(**update_kwargs)
+        return True, f"Pedido #{pedido.id}: importado a MiCorreo" + (f" (Tracking: {tracking})." if tracking else ".")
+    except Exception as exc:
+        logger.error("[MiCorreo Auto] Error al importar Pedido #%s: %s", pedido.id, exc)
+        detalle_err = (
+            f"[Error MiCorreo {ahora_str}] {exc} "
+            "(podés corregir los datos y reintentar la importación desde el panel)"
+        )
+        nuevas_notas = f"{pedido.notas}\n{detalle_err}".strip() if pedido.notas else detalle_err
+        # Usar .update() para persistir el error sin disparar post_save en bucle
+        Pedido.objects.filter(pk=pedido.pk).update(
+            notas=nuevas_notas,
+            envio_importado_micorreo=False,
+            actualizado=timezone.now(),
+        )
+        return False, f"Pedido #{pedido.id}: error al importar a MiCorreo — {exc}"

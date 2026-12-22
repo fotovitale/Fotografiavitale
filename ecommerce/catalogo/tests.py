@@ -1990,10 +1990,11 @@ class TransferenciaYMiCorreoFlowTests(TestCase):
         self.assertFalse(pedido.envio_importado_micorreo)
         mock_import.assert_not_called()
 
-        # 3. Pantalla de confirmación muestra datos bancarios, aviso 24h y WhatsApp prearmado
+        # 3. Pantalla de confirmación muestra datos bancarios (mauriciovitale.mp), aviso 24h y WhatsApp prearmado
         resp_conf = self.client.get(resp_ok.json()["checkout_url"])
         self.assertEqual(resp_conf.status_code, 200)
         self.assertContains(resp_conf, f"Pedido #{pedido.id}")
+        self.assertContains(resp_conf, "mauriciovitale.mp")
         self.assertContains(resp_conf, "Copiar Alias")
         self.assertContains(resp_conf, "Copiar CBU")
         self.assertContains(resp_conf, "reserva por 24 hs")
@@ -2121,6 +2122,116 @@ class TransferenciaYMiCorreoFlowTests(TestCase):
         with patch("services.micorreo.MiCorreoService.importar_envio") as mock_dup:
             admin_inst.importar_envio_micorreo(_make_req(), qs)
             mock_dup.assert_not_called()
+
+    @override_settings(MICORREO_USER="user_test", MICORREO_PASSWORD="pass_test")
+    def test_auto_importacion_micorreo_al_aprobar_pago_idempotente_retiro_local_y_tolerante(self):
+        from pedidos.models import ItemPedido, Pago, Pedido
+        from services.micorreo import MiCorreoAPIError
+
+        # Caso 1: Pago aprobado -> dispara importación automática en on_commit
+        pedido_envio = Pedido.objects.create(
+            nombre="Lucía",
+            apellido="Méndez",
+            email="lucia@test.com",
+            telefono="2619991122",
+            calle="Lavalle",
+            numero="50",
+            localidad="Mendoza",
+            provincia_codigo="M",
+            codigo_postal="5500",
+            metodo_pago=Pedido.MetodoPago.TRANSFERENCIA,
+            metodo_envio=Pedido.MetodoEnvio.CORREO_ARGENTINO,
+            tipo_entrega=Pedido.TipoEntrega.DOMICILIO,
+            subtotal=Decimal("10000"),
+            costo_envio=Decimal("5754"),
+            total=Decimal("15754"),
+            estado=Pedido.Estado.PENDIENTE,
+        )
+        ItemPedido.objects.create(
+            pedido=pedido_envio, producto=self.prod, nombre_producto=self.prod.nombre, precio_unitario=Decimal("10000"), cantidad=1
+        )
+
+        with patch("services.micorreo.MiCorreoService.importar_envio", return_value={"trackingNumber": "CA-AUTO-1"}) as mock_imp:
+            with self.captureOnCommitCallbacks(execute=True):
+                Pago.objects.create(
+                    pedido=pedido_envio,
+                    mp_payment_id="TRANSF-AUTO-1",
+                    estado_mp=Pago.EstadoMP.APPROVED,
+                    monto=Decimal("15754"),
+                )
+            mock_imp.assert_called_once()
+            pedido_envio.refresh_from_db()
+            self.assertTrue(pedido_envio.envio_importado_micorreo)
+            self.assertEqual(pedido_envio.tracking_number, "CA-AUTO-1")
+
+            # Guardar de nuevo el pedido como PAGADO -> idempotente, NO duplica
+            with self.captureOnCommitCallbacks(execute=True):
+                pedido_envio.estado = Pedido.Estado.PAGADO
+                pedido_envio.save()
+            mock_imp.assert_called_once()
+
+        # Caso 2: Retiro en local -> ignora completamente MiCorreo
+        pedido_local = Pedido.objects.create(
+            nombre="Pedro",
+            apellido="Local",
+            email="pedro@test.com",
+            telefono="2611112233",
+            metodo_pago=Pedido.MetodoPago.TRANSFERENCIA,
+            metodo_envio=Pedido.MetodoEnvio.RETIRO_LOCAL,
+            envio_modalidad="LOCAL",
+            tipo_entrega="",
+            subtotal=Decimal("10000"),
+            costo_envio=Decimal("0"),
+            total=Decimal("10000"),
+            estado=Pedido.Estado.PENDIENTE,
+        )
+        with patch("services.micorreo.MiCorreoService.importar_envio") as mock_local:
+            with self.captureOnCommitCallbacks(execute=True):
+                pedido_local.estado = Pedido.Estado.PAGADO
+                pedido_local.save()
+            mock_local.assert_not_called()
+            pedido_local.refresh_from_db()
+            self.assertFalse(pedido_local.envio_importado_micorreo)
+
+        # Caso 3: Falla la API de MiCorreo -> NO rompe el guardado, guarda error en notas y permite reintentar desde botón Admin
+        pedido_fail = Pedido.objects.create(
+            nombre="Carla",
+            apellido="Retry",
+            email="carla@test.com",
+            telefono="2615556677",
+            calle="Mitre",
+            numero="200",
+            localidad="Mendoza",
+            provincia_codigo="M",
+            codigo_postal="5500",
+            metodo_pago=Pedido.MetodoPago.TRANSFERENCIA,
+            metodo_envio=Pedido.MetodoEnvio.CORREO_ARGENTINO,
+            tipo_entrega=Pedido.TipoEntrega.DOMICILIO,
+            subtotal=Decimal("10000"),
+            costo_envio=Decimal("5754"),
+            total=Decimal("15754"),
+            estado=Pedido.Estado.PENDIENTE,
+        )
+        ItemPedido.objects.create(
+            pedido=pedido_fail, producto=self.prod, nombre_producto=self.prod.nombre, precio_unitario=Decimal("10000"), cantidad=1
+        )
+        with patch("services.micorreo.MiCorreoService.importar_envio", side_effect=MiCorreoAPIError("Timeout 504")):
+            with self.captureOnCommitCallbacks(execute=True):
+                pedido_fail.estado = Pedido.Estado.PAGADO
+                pedido_fail.save()
+        pedido_fail.refresh_from_db()
+        self.assertEqual(pedido_fail.estado, Pedido.Estado.PAGADO)
+        self.assertFalse(pedido_fail.envio_importado_micorreo)
+        self.assertIn("Timeout 504", pedido_fail.notas)
+
+        # Reintento exitoso usando el botón individual del Admin
+        self.client.force_login(self.staff)
+        with patch("services.micorreo.MiCorreoService.importar_envio", return_value={"trackingNumber": "CA-RETRY-13"}):
+            resp_btn = self.client.get(reverse("admin:pedidos_pedido_importar_micorreo", args=[pedido_fail.id]))
+            self.assertEqual(resp_btn.status_code, 302)
+        pedido_fail.refresh_from_db()
+        self.assertTrue(pedido_fail.envio_importado_micorreo)
+        self.assertEqual(pedido_fail.tracking_number, "CA-RETRY-13")
 
 
 

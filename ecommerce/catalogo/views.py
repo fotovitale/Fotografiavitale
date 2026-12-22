@@ -1268,7 +1268,7 @@ def pago_exitoso(request):
                 "numero_wsp": NUMERO_WSP,
                 "wsp_comprobante_texto": wsp_comprobante_texto,
                 "banco_titular": getattr(settings, "BANCO_TITULAR", "Fotografía Vitale"),
-                "banco_alias": getattr(settings, "BANCO_ALIAS", "FOTOGRAFIA.VITALE"),
+                "banco_alias": getattr(settings, "BANCO_ALIAS", "mauriciovitale.mp"),
                 "banco_cbu": getattr(settings, "BANCO_CBU", "Consultar por WhatsApp"),
                 "banco_nombre": getattr(settings, "BANCO_NOMBRE", "Cuenta Bancaria"),
                 "total_items_carrito": 0,
